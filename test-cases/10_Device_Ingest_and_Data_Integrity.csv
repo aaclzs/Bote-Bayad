@@ -1,0 +1,42 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","Device Ingest and Data Integrity"
+"Test Category","Reliability, Integration"
+"Tested by",""
+"Test Date",""
+"Pre-condition","A device token for BB-001 exists and only its SHA-256 hash is stored; the ingest Edge Function is deployed with JWT verification disabled; a test harness or the simulator can post batches."
+
+"Pass","=COUNTIF(E14:E27,""Pass"")"
+"Fail","=COUNTIF(E14:E27,""Fail"")"
+"Pending","=COUNTIF(E14:E27,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A27,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Authentication","","","","",""
+"TC89","Checking a valid batch from an active device","1. POST to /functions/v1/ingest with Authorization: Bearer bb_dev_... and a heartbeat event for BB-001 with occurred_at now.
+2. Read the response.","The endpoint returns 200 with the event_uid listed in accepted. devices.last_seen_at moves to the received time and the heartbeat is stored once.","Pending","Sample payload is the heartbeat envelope in DATABASE_AND_API section 7."
+"TC90","Checking an invalid token and an inactive device","1. POST a valid batch with the token bb_dev_invalid.
+2. Repeat with the token of a device whose is_active is false.","Both requests return 401 with a generic unauthorized message. No event is stored and the token is never logged.","Pending","The comparison is constant-time against the stored SHA-256 hash."
+"2. Validation and Idempotency","","","","",""
+"TC91","Checking duplicate event delivery","1. Send a batch of 5 events.
+2. Send exactly the same batch again.
+3. Check the events table.","The first response lists 5 accepted, the second lists the same 5 event_uids as duplicates, and only 5 rows exist for that device and event_uid.","Pending","The Pi deletes accepted and duplicate events from its queue."
+"TC92","Checking envelope validation limits","1. Send a body with 101 events.
+2. Send a body that is not valid JSON.
+3. Send a body larger than 256 KB.","The 101-event body and the invalid JSON return 422 with an error. The oversized body is refused with 413. Nothing is stored.","Pending","Limits are 100 events and 256 KB per request."
+"TC93","Checking a per-event rejection inside a valid batch","1. Send a batch containing one valid heartbeat and one bottle_validation with result rejected and no reject_reason.
+2. Read the response.","The response is 200. The heartbeat is accepted and the invalid event appears in rejected with its reason, while the rest of the batch is stored.","Pending","The rejected event is also written to ingest_errors for debugging."
+"TC94","Checking level clamping","1. Send a level_reading with bin_level_pct 128.5 and jug_level_pct -4.
+2. Read device_state and level_readings.","Values are stored as 100 and 0, level_readings.was_clamped is true, and the reading is still accepted rather than rejected.","Pending","The dashboard must show a data-quality flag for clamped rows."
+"TC95","Checking a future-dated event","1. Send a heartbeat whose occurred_at is 10 minutes in the future.
+2. Read the response and ingest_errors.","The event is accepted, its occurred_at is clamped to the received time, and ingest_errors contains a warning describing the future timestamp.","Pending","The tolerance is 5 minutes ahead of server time."
+"3. Ordering and Backfill","","","","",""
+"TC96","Checking out-of-order transaction events and terminal states","1. Send dispense_completed for txn BB-001-T000500 first.
+2. Then send bottle_validation accepted for the same txn_id.
+3. Then send a late temperature_selected.","All events are stored, the transaction remains completed, and the late non-terminal event does not revert the terminal state. The earlier started_at is kept.","Pending","Terminal states are rejected, completed, cancelled_* and dispense_error."
+"TC97","Checking that backfilled events do not move last seen backwards","1. Note the current last_seen_at.
+2. Send a batch of events with occurred_at three days ago.
+3. Read devices.last_seen_at.","The events are stored with their original occurred_at, but last_seen_at moves forward to the received time and never backwards.","Pending","A backfill proves the device is reachable now."
+"4. Offline Detection","","","","",""
+"TC98","Checking the offline alert lifecycle","1. Stop sending heartbeats for longer than offline_after_s (90 s).
+2. Wait for the scheduled job, then open /alerts.
+3. Send one heartbeat.","One critical device_offline alert is created at the moment the device went offline with SMS status N/A, no duplicate is created while it stays offline, and the next heartbeat resolves it with reason heartbeat.","Pending","The job runs every minute; confirm cron.job contains mark-offline-devices."

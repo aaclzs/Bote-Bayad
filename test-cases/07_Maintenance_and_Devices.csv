@@ -1,0 +1,34 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","Maintenance and Devices"
+"Test Category","Functionality, Security"
+"Tested by",""
+"Test Date",""
+"Pre-condition","Administrator is signed in; at least one bin_emptied and one jug_replaced maintenance event exist for BB-001, and the device token has been generated."
+
+"Pass","=COUNTIF(E14:E24,""Pass"")"
+"Fail","=COUNTIF(E14:E24,""Fail"")"
+"Pending","=COUNTIF(E14:E24,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A24,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Maintenance Events","","","","",""
+"TC65","Checking the maintenance timeline","1. Open /maintenance.
+2. Read a bin_emptied and a jug_replaced event.","The timeline lists each event with its time, kind and the level before and after, ordered newest first.","Pending","Events come from the machine by load-cell jump detection; the page is read-only."
+"TC66","Checking the maintenance summary cards","1. Open /maintenance.
+2. Compare the cards with the event history.","The page shows the last bin emptied, the last jug replaced, the average time between bin-emptied events, bottles collected per emptying cycle and transactions per jug.","Pending","Bottles per cycle uses bin_bottle_count recorded before emptying."
+"TC67","Checking adding a manual note to a maintenance event","1. Open a maintenance event and add the note Bin replaced during lab cleaning.
+2. Reload the page and check audit_log.","The note is saved with the event, survives a reload, and a maintenance_note entry appears in the audit log.","Pending","The note is the only editable field on this page."
+"2. Device Registry","","","","",""
+"TC68","Checking editing the device registry","1. Open /devices.
+2. Change name, location and phase to pilot, then toggle is_active off and on.","The values save and are reflected on the Overview, while device_code, firmware and last_seen_at cannot be changed from the dashboard.","Pending","Only name, location, phase and is_active are editable; other column changes must be refused."
+"TC69","Checking device token rotation","1. Open /devices and rotate the token.
+2. Copy the token shown once.
+3. Inspect device_credentials.","The new token is displayed once with a copy button and a warning. Only its SHA-256 hash is stored, the previous token stops working, and token_rotate is written to audit_log.","Pending","The token must never be shown again after leaving the dialog."
+"TC70","Checking the ingest URL and curl snippet","1. Open /devices.
+2. Copy the ingest URL and the curl test snippet.","The page shows the functions URL for the ingest endpoint and a copy-ready curl command using a Bearer device token, with no service-role key in the snippet.","Pending","Review the copied command before sharing it."
+"3. Settings","","","","",""
+"TC71","Checking the offline and heartbeat threshold validation","1. Open the settings section of /devices.
+2. Set offline_after_s to 45 while heartbeat_s is 30 and save.
+3. Set offline_after_s to 90 and save.","45 is rejected because offline_after_s must be at least twice heartbeat_s. 90 is accepted and applied to offline detection.","Pending","Thresholds owned by the machine (credit, timers, jug and bin limits) are not editable here."
+"TC72","Checking that a settings change is audited","1. Change heartbeat_s from 30 to 20 and save.
+2. Open audit_log.","The new value is stored, the change is recorded as settings_update with the old and new values, and the audit entry names the admin.","Pending","Only offline_after_s, heartbeat_s and display preferences may be edited."

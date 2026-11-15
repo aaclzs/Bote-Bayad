@@ -1,0 +1,34 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","Transactions"
+"Test Category","Functionality, Usability"
+"Tested by",""
+"Test Date",""
+"Pre-condition","Administrator is signed in; at least 150 transactions exist for BB-001 from backfill, including accepted, rejected (non-PET, liquid inside, other) and completed rows."
+
+"Pass","=COUNTIF(E14:E24,""Pass"")"
+"Fail","=COUNTIF(E14:E24,""Fail"")"
+"Pending","=COUNTIF(E14:E24,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A24,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Transaction List","","","","",""
+"TC35","Checking server-side pagination on the transaction table","1. Open /transactions.
+2. Change the page size to 25, then 50, then 100.
+3. Move to the second page and back.","Each page returns only the requested number of rows from the server, the footer shows the row count and current page, and the selection persists while paging.","Pending","No full-table load in the browser; verify with the network log."
+"TC36","Checking the transaction table columns","1. Open /transactions.
+2. Inspect the header and a rejected row and an accepted row.","Columns are Time, Transaction ID, Result, Reject reason, Detection class, Confidence, Weight, Temperature, Credit, Dispensed, Validation latency, Final status and Phase, with rejected rows showing a reason and accepted rows showing none.","Pending","Numbers are right-aligned and tabular; timestamps show local time with relative time."
+"TC37","Checking combined filters and URL persistence","1. Set the range to 7 days, result Rejected, reject reason Liquid inside, temperature Cold and phase Lab.
+2. Apply the filters.
+3. Copy the URL and open it in a new tab.","The table shows only rows matching every filter, the active filters appear as chips, and the same URL restores the identical result set.","Pending","Filters combine with AND; resetting one chip leaves the others active."
+"2. Transaction Detail","","","","",""
+"TC38","Checking the transaction drawer timeline","1. Click a completed transaction row.
+2. Read the event timeline.
+3. Press Esc.","A right-side drawer opens with the full event timeline for that txn_id (bottle validation, temperature selected, dispense completed), times in Asia/Manila, completed steps filled and pending steps outlined. Esc closes it and focus returns to the row.","Pending","Timeline is built from the events table for that transaction only."
+"3. Export","","","","",""
+"TC39","Checking CSV export of the current filter","1. Apply a filter on /transactions.
+2. Click Export CSV and open the file in a spreadsheet.","The file contains exactly the filtered rows and all table columns, opens correctly in Excel, and a matching entry appears in audit_log.","Pending","The filename and encoding rules are covered in the Data Export module."
+"4. Status Handling","","","","",""
+"TC40","Checking an in-progress transaction older than ten minutes","1. Insert or wait for a transaction whose final_status stays in_progress for more than 10 minutes.
+2. Open /transactions.","The row is displayed as Incomplete while the stored final_status remains in_progress; no data is mutated by the display.","Pending","Test data: txn_id BB-001-T900001 with only a bottle_validation event."
+"TC41","Checking the clock-skew indicator","1. Send an event whose occurred_at is 10 minutes ahead of server time.
+2. Open the transaction list.","The row shows a clock-skew warning instead of a just-now timestamp, and the stored event is clamped in the ingest log.","Pending","Events more than 5 minutes in the future are flagged by ingest."

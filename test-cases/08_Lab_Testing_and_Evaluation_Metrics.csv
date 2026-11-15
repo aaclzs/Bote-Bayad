@@ -1,0 +1,40 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","Lab Testing and Evaluation Metrics"
+"Test Category","Functionality, Accuracy"
+"Tested by",""
+"Test Date",""
+"Pre-condition","Administrator is signed in; recent transactions exist for BB-001 and none of them has been labelled yet."
+
+"Pass","=COUNTIF(E14:E26,""Pass"")"
+"Fail","=COUNTIF(E14:E26,""Fail"")"
+"Pending","=COUNTIF(E14:E26,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A26,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Label Queue","","","","",""
+"TC73","Checking labelling a transaction with ground truth","1. Open /lab-testing and select an unlabelled rejected transaction.
+2. Set expected outcome to reject_liquid.
+3. Enter measured volume 148 mL from the graduated cylinder and a note 300 mL bottle, 50 mL residue.
+4. Save.","The transaction stores the expected outcome, measured volume and note, disappears from the label queue, and appears in the computed metrics for the selected range.","Pending","Saved through the label_transaction RPC, not by direct table update."
+"TC74","Checking label validation and the audit entry","1. Try to save without an expected outcome.
+2. Try a negative measured volume.
+3. Save a valid label and open audit_log.","Both invalid attempts are refused with an error and nothing is stored. The valid label writes a txn_label entry with the expected outcome and measured volume.","Pending","Labelling is admin-only; a non-admin must not be able to label."
+"2. Computed Metrics","","","","",""
+"TC75","Checking validation accuracy and the confusion matrix","1. Label 20 transactions with known outcomes.
+2. Open the metrics section for the same range.
+3. Recalculate accuracy by hand.","Accuracy equals correct decisions divided by labelled trials, the confusion matrix counts expected versus actual for accept, reject_non_pet, reject_liquid and reject_other, and per-class precision and recall are shown with n.","Pending","Only labelled rows are counted; n must be visible for every metric."
+"TC76","Checking the liquid and non-PET rejection rates and error rates","1. Label 10 liquid trials and 10 non-PET trials.
+2. Read the four derived rates.","Liquid rejection rate equals liquid trials rejected divided by liquid trials, the non-PET rate uses the same formula, and false accept and false reject rates are calculated from the labelled sample.","Pending","A zero denominator must show no value, never 0%."
+"TC77","Checking metered dispensing precision against the credit volume","1. Label accepted trials with the measured volume from the graduated cylinder.
+2. Read the dispensing precision block.","Mean absolute error, mean percentage error and standard deviation compare measured_ml with credit_ml (150 mL) and report n.","Pending","Example: credit 150 mL, measured 148 mL gives an error of -2 mL and -1.33%."
+"TC78","Checking the flow-sensor versus measured comparison","1. On the same labelled trials, compare dispensed_ml with measured_ml.
+2. Read the second precision block.","A second set of MAE, mean percentage error and standard deviation compares the flow sensor reading with the measured volume, exposing calibration drift.","Pending","This checks the sensor, not the credit configuration."
+"TC79","Checking the response time statistics","1. Open the metrics section with labelled trials that have validation latency.
+2. Read the response time block.","Mean, p50 and p95 of validation_latency_ms are shown with n, and the values match the Transactions page latency column for the same rows.","Pending","Latency is measured on the machine, from bottle inserted to decision."
+"3. Alert and SMS Accuracy","","","","",""
+"TC80","Checking the alert accuracy trial log","1. Open the alert trial form.
+2. Record a trial with expected alert bin_full, alert received yes and SMS received yes.
+3. Save and read the summary.","The trial is stored, and the summary shows the alert-received rate and the SMS-received rate per expected alert type with the number of trials.","Pending","Also record one trial where the SMS did not arrive to make the rate meaningful."
+"4. Export","","","","",""
+"TC81","Checking the metrics summary export","1. Apply a date range and phase.
+2. Export the metrics summary CSV and open the printable view.","The CSV contains every metric with its formula inputs and n, opens correctly in Excel, and the printable view shows the same numbers without dashboard chrome.","Pending","The export is recorded in audit_log like every other export."

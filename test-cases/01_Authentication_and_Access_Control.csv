@@ -1,0 +1,66 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","Authentication and Access Control"
+"Test Category","Functionality, Security"
+"Tested by",""
+"Test Date",""
+"Pre-condition","An administrator account exists with role admin and is_active true; the dashboard is reachable at /login and the browser is on the login page."
+
+"Pass","=COUNTIF(E14:E37,""Pass"")"
+"Fail","=COUNTIF(E14:E37,""Fail"")"
+"Pending","=COUNTIF(E14:E37,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A37,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Admin Login","","","","",""
+"TC1","Checking administrator login with valid credentials (successful authentication)","1. Open the dashboard login page at /login.
+2. Enter the admin email admin@gmail.com in the Email field.
+3. Enter the valid admin password in the Password field.
+4. Click Sign in.","The user is redirected to the Overview page (/). A session is stored, the account menu shows the admin name and email, and no error message is displayed.","Pass","Verified in mock mode (VITE_DATA_MODE=mock). Re-run against Supabase Auth once the project is connected; capture the Overview after redirect."
+"TC2","Checking administrator login with an incorrect password (failed authentication)","1. Open /login.
+2. Enter admin@gmail.com and the password WrongPass123.
+3. Click Sign in.","An inline error reads Incorrect email or password. The user stays on /login, no session is created, and the message does not reveal whether the email exists.","Pass","Screenshot the error box and confirm no dashboard content renders behind it."
+"TC3","Checking login with empty fields and an invalid email format","1. Open /login with both fields empty.
+2. Click Sign in.
+3. Enter admin@ as the email with any password and submit again.","Field-level validation appears under Email (Enter your email address / Enter a valid email address) and under Password when empty. No request is sent and the Sign in button is not left loading.","Pending","Confirm the messages are field-level, not toasts, and that the form is still usable."
+"TC4","Checking that an account without an active admin profile is refused","1. Sign in with a Supabase user that has no row in profiles, or whose is_active is false.
+2. Wait for the route guard to resolve.","The Access denied screen is shown with the signed-in email and a Sign out button. No dashboard data is requested and the session can be ended from that screen.","Pending","Requires a real Supabase project. Also confirm RLS returns zero rows for that user."
+"2. Session Handling","","","","",""
+"TC5","Checking that an unauthenticated visit to a protected route is redirected","1. Sign out, or open a private window.
+2. Enter the URL /transactions directly.
+3. Press Enter.","The user is redirected to /login. After a successful sign in the requested page (/transactions) opens instead of the Overview.","Pass","Confirm the redirect keeps the originally requested path."
+"TC6","Checking that the session survives a page refresh","1. Sign in as the administrator.
+2. Press F5 while on the Overview.","The dashboard reloads already signed in, the account menu still shows the admin name, and no login screen flashes.","Pass","Confirms the session is restored from storage rather than re-authenticated."
+"TC7","Checking automatic sign-out after 30 minutes of inactivity","1. Sign in and leave the dashboard idle for 30 minutes without pointer or keyboard input.
+2. Return to the tab and click any menu item.","The session ends and the login page shows You were signed out after 30 minutes of inactivity. The dashboard cannot be reopened without signing in again.","Pass","Verified by aging the stored session timestamp. Also confirm the timeout comes from VITE_INACTIVITY_TIMEOUT_MIN (default 30)."
+"TC8","Checking manual logout from the account menu","1. Sign in and open the account menu from the avatar in the top bar.
+2. Select Logout.","The session is cleared, the browser returns to /login, and pressing Back does not restore the dashboard.","Pass","Verify the session key is removed from browser storage."
+"TC9","Checking that signing out in one tab signs out the other tabs","1. Sign in and open the dashboard in a second tab of the same browser.
+2. In the first tab, choose Logout.
+3. Switch to the second tab and click a menu item.","The second tab is signed out and redirected to /login without a manual refresh.","Pending","Uses storage events; test with two tabs of the same browser profile."
+"3. Access Control","","","","",""
+"TC10","Checking that anonymous requests return no dashboard data","1. Using the Supabase REST endpoint with only the anon key, request /rest/v1/transactions.
+2. Repeat for devices, alerts and device_state.
+3. Run the same selects in the SQL editor as role anon.","Every request returns an empty result. No error discloses the schema, and device_credentials is unreachable.","Pending","Record the raw responses as evidence for the RLS verification requirement."
+"TC11","Checking that a signed-in non-admin cannot read data","1. Sign in as a user whose profile is missing, has a role other than admin, or is_active is false.
+2. Request transactions, alerts and devices through the client.","RLS returns zero rows and the UI shows Access denied with no metrics rendered.","Pending","RLS is the real gate, not the UI; verify both layers separately."
+"TC12","Checking that device_credentials cannot be read by any client","1. As anon, request /rest/v1/device_credentials.
+2. As an authenticated admin, repeat the request.
+3. Query the table in the SQL editor as the authenticated role.","Every attempt is denied or returns nothing. The token hash is never returned to a browser.","Pending","The service-role key must stay server-side; check no response includes token_hash."
+"TC13","Checking that no service-role key reaches the browser","1. Run npm run build.
+2. Search the dist bundle for service_role and for the key value.
+3. Watch the Network tab during a full dashboard session.","No match in the bundle and no request carries the service-role key. Only the Supabase URL and the anon key appear in the client.","Pending","Also confirm no VITE_ environment variable holds a secret."
+"4. Password Recovery","","","","",""
+"TC14","Checking password recovery for a registered admin email","1. Open /forgot-password.
+2. Enter the admin email and submit.","A generic confirmation states that a recovery link was sent if the address belongs to an admin account, and that the link expires in 30 minutes.","Pending","Never state whether the address exists; the email must come from Supabase Auth."
+"TC15","Checking password recovery for an unknown email","1. Open /forgot-password and submit not-an-admin@example.com.
+2. Compare the message and timing with TC14.","The confirmation is identical to TC14 and there is no wording such as email not found.","Pending","Compare screenshots of both responses."
+"TC16","Checking that an expired or already-used reset token is rejected","1. Open /reset-password with an expired token, then with a token that was already used.
+2. Enter a new password twice and submit.","The page reports that the recovery link is invalid or has expired and asks for a new one. The password is not changed.","Pending","Generate one valid and one expired token for the test."
+"TC17","Checking the minimum password length on reset","1. Open a valid reset link.
+2. Enter an 11-character password in both fields and submit.
+3. Retry with a 12-character password.","The 11-character password is rejected with Use at least 12 characters. The 12-character password is accepted and the user is sent to /login?reset=1.","Pending","Also confirm a mismatch between the two fields is rejected."
+"5. Account Menu","","","","",""
+"TC18","Checking the account menu contents and keyboard behaviour","1. Sign in and click the avatar in the top bar.
+2. Press Esc, then reopen the menu using the keyboard.","The menu shows AC Sabangan, admin@gmail.com, the Admin badge, My Account and Logout. It opens on click and on Enter or Space, closes with Esc and on outside click, and the chevron rotates while open.","Pass","Verified in mock mode. Check the focus ring on each menu item."
+"TC19","Checking the My Account page","1. Open the account menu and choose My Account.
+2. Review the profile card and the change password form.","The page shows the admin name, email and Administrator role. The change password form requires the current password and a new password of at least 12 characters.","Pass","Submitting a password change is Pending until Supabase Auth is connected."

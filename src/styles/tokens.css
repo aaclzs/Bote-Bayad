@@ -1,0 +1,56 @@
+
+:root {
+  color-scheme: light;
+
+  --bg-base: #f4f8fc;
+  --surface: #ffffff;
+  --surface-soft: #f8fbfe;
+  --surface-glass: rgba(255, 255, 255, 0.78);
+  --border: #e3eaf3;
+  --border-strong: #cfdae8;
+
+  --blue-50: #eff5fe;
+  --blue-100: #dce9fc;
+  --blue-200: #bfd7fa;
+  --blue-300: #9cc2f6;
+  --blue-400: #6ea4f2;
+  --blue-500: #3e85ee;
+  --blue-600: #2d6fe0;
+  --blue-700: #2559b8;
+  --blue-900: #17356b;
+
+  --aqua-100: #ddf4f8;
+  --aqua-200: #c2ebf2;
+  --aqua-400: #5ccbdd;
+
+  --text-strong: #0d1626;
+  --text: #243044;
+  --text-muted: #5b6779;
+  --text-subtle: #8794a8;
+
+  --ok: #14a86a;
+  --ok-bg: #e5f7ef;
+  --ok-border: #bfe9d5;
+  --warn: #c77a0a;
+  --warn-bg: #fff4df;
+  --warn-border: #f6dda8;
+  --danger: #d64545;
+  --danger-bg: #fdecec;
+  --danger-border: #f5c6c6;
+  --info: var(--blue-600);
+  --info-bg: var(--blue-50);
+  --info-border: var(--blue-200);
+  --neutral: #5b6779;
+  --neutral-bg: #eef2f7;
+  --neutral-border: #d9e1ec;
+
+  --grad-page:
+    radial-gradient(900px 520px at 85% -10%, rgba(110, 164, 242, 0.38), transparent 65%),
+    radial-gradient(760px 520px at 8% 18%, rgba(194, 235, 242, 0.6), transparent 62%),
+    radial-gradient(900px 600px at 55% 105%, rgba(156, 194, 246, 0.28), transparent 65%),
+    linear-gradient(180deg, #f7fafe 0%, #eef5fc 55%, #f4f8fc 100%);
+  --grad-sky: linear-gradient(135deg, #bfd7fa 0%, #9cc2f6 45%, #c2ebf2 100%);
+  --grad-water: linear-gradient(180deg, #8db9f6 0%, #5e9af0 100%);
+  --grad-primary: linear-gradient(135deg, #3e85ee 0%, #2d6fe0 100%);
+  --grad-card-top: linear-gradient(180deg, rgba(220, 233, 252, 0.65) 0%, rgba(255, 255, 255, 0) 60%);
+}

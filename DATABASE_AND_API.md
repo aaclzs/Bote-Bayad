@@ -1,0 +1,436 @@
+# Database, Security, and Device Ingest API
+
+Platform: Supabase (PostgreSQL, Auth, Realtime, Edge Functions). Put each section in the migration named in `AGENTS.md`. Times are `timestamptz` (UTC). Local reporting timezone: `Asia/Manila`.
+
+## 1. Schema (`0001_schema.sql`)
+
+```sql
+create extension if not exists pgcrypto;
+
+-- Admin accounts. NO auto-creation trigger: an admin must be inserted deliberately.
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  full_name text,
+  role text not null default 'admin' check (role = 'admin'),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles p
+                 where p.id = auth.uid() and p.role = 'admin' and p.is_active);
+$$;
+
+create table public.app_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+-- seed: offline_after_s=90, heartbeat_s=30
+
+create table public.devices (
+  id uuid primary key default gen_random_uuid(),
+  device_code text not null unique,            -- e.g. 'BB-001'
+  name text not null,
+  location text,
+  phase text not null default 'lab' check (phase in ('lab','pilot')),
+  firmware_version text,
+  last_seen_at timestamptz,                    -- received_at of the newest accepted event; never moves backwards
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- Never readable by clients (RLS enabled, no policies).
+create table public.device_credentials (
+  device_id uuid primary key references public.devices(id) on delete cascade,
+  token_hash text not null,                    -- sha256 hex of the device token
+  created_at timestamptz not null default now(),
+  rotated_at timestamptz
+);
+
+-- Latest known state, one row per device (upserted by ingest).
+create table public.device_state (
+  device_id uuid primary key references public.devices(id) on delete cascade,
+  machine_state text,                          -- idle|validating|awaiting_choice|dispensing|locked_low_jug|error
+  lockout_active boolean not null default false,
+  bin_level_pct numeric(5,2) check (bin_level_pct between 0 and 100),
+  jug_level_pct numeric(5,2) check (jug_level_pct between 0 and 100),
+  bin_status text not null default 'unknown' check (bin_status in ('ok','full','unknown')),
+  jug_status text not null default 'unknown' check (jug_status in ('ok','low','empty','unknown')),
+  bin_bottle_count int,
+  bin_weight_g numeric(10,1),
+  jug_weight_g numeric(10,1),
+  wifi_rssi_dbm int,
+  gsm_rssi int,
+  queue_depth int,                             -- pending events on the Pi
+  uptime_s bigint,
+  reported_config jsonb,                       -- credit_ml, timers, thresholds as reported by the machine
+  levels_updated_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+-- Raw append-only log. Basis for idempotency, audit, and replay.
+create table public.events (
+  id bigint generated always as identity primary key,
+  device_id uuid not null references public.devices(id) on delete cascade,
+  event_uid text not null,                     -- unique per device, created by the sender
+  type text not null check (type in ('boot','heartbeat','level_reading','bottle_validation',
+        'credit_cancelled','temperature_selected','dispense_completed','dispense_error',
+        'alert','sms_result','maintenance','sensor_error')),
+  txn_id text,
+  occurred_at timestamptz not null,
+  received_at timestamptz not null default now(),
+  payload jsonb not null,
+  unique (device_id, event_uid)
+);
+create index on public.events (device_id, occurred_at desc);
+create index on public.events (device_id, txn_id) where txn_id is not null;
+
+create table public.heartbeats (
+  id bigint generated always as identity primary key,
+  device_id uuid not null references public.devices(id) on delete cascade,
+  occurred_at timestamptz not null,
+  received_at timestamptz not null default now(),
+  uptime_s bigint, wifi_rssi_dbm int, gsm_rssi int, queue_depth int,
+  network_latency_ms int,
+  unique (device_id, occurred_at)
+);
+
+create table public.level_readings (
+  id bigint generated always as identity primary key,
+  device_id uuid not null references public.devices(id) on delete cascade,
+  occurred_at timestamptz not null,
+  bin_level_pct numeric(5,2), jug_level_pct numeric(5,2),
+  bin_bottle_count int, bin_weight_g numeric(10,1), jug_weight_g numeric(10,1),
+  was_clamped boolean not null default false,
+  unique (device_id, occurred_at)
+);
+create index on public.level_readings (device_id, occurred_at desc);
+
+create table public.transactions (
+  id uuid primary key default gen_random_uuid(),
+  device_id uuid not null references public.devices(id) on delete cascade,
+  txn_id text not null,                        -- generated by the machine, unique per device
+  phase text not null check (phase in ('lab','pilot')),   -- copied from devices.phase at creation
+  started_at timestamptz not null,             -- min(occurred_at) of its events
+  validation_result text check (validation_result in ('accepted','rejected')),
+  reject_reason text check (reject_reason in ('non_pet','liquid_inside','other')),
+  detection_class text,
+  detection_confidence numeric(5,4) check (detection_confidence between 0 and 1),
+  weight_g numeric(8,2),
+  validation_latency_ms int check (validation_latency_ms >= 0),
+  credit_ml int,
+  temperature text check (temperature in ('room','cold')),
+  dispensed_ml numeric(8,1),
+  dispense_duration_ms int,
+  final_status text not null default 'in_progress' check (final_status in
+     ('in_progress','rejected','completed','cancelled_user','cancelled_timeout','cancelled_other','dispense_error')),
+  completed_at timestamptz,
+  -- ground truth entered by admins during lab testing (RPC only)
+  expected_outcome text check (expected_outcome in ('accept','reject_non_pet','reject_liquid','reject_other')),
+  measured_ml numeric(8,1),
+  lab_note text,
+  labelled_by uuid references auth.users(id),
+  labelled_at timestamptz,
+  unique (device_id, txn_id)
+);
+create index on public.transactions (device_id, started_at desc);
+create index on public.transactions (device_id, final_status);
+create index on public.transactions (device_id, validation_result, reject_reason);
+
+create table public.alerts (
+  id uuid primary key default gen_random_uuid(),
+  device_id uuid not null references public.devices(id) on delete cascade,
+  alert_uid text not null,                     -- event_uid of the alert event, or 'srv-offline-<epoch>' for server-made
+  type text not null check (type in ('jug_low','jug_empty','bin_full','device_offline','sensor_error')),
+  severity text not null check (severity in ('info','warning','critical')),
+  message text,
+  details jsonb,                               -- e.g. {"sensor":"bin_load_cell"}
+  occurred_at timestamptz not null,
+  sms_status text not null default 'pending' check (sms_status in ('pending','sent','failed','not_applicable')),
+  sms_sent_at timestamptz,
+  acknowledged_by uuid references auth.users(id),
+  acknowledged_at timestamptz,
+  ack_note text,
+  resolved_at timestamptz,
+  resolved_by text check (resolved_by in ('maintenance_event','heartbeat','level_recovered','manual')),
+  unique (device_id, alert_uid)
+);
+-- One OPEN alert per device+type(+sensor): prevents alert storms.
+create unique index alerts_one_open on public.alerts
+  (device_id, type, coalesce(details->>'sensor','')) where resolved_at is null;
+create index on public.alerts (device_id, occurred_at desc);
+
+create table public.maintenance_events (
+  id bigint generated always as identity primary key,
+  device_id uuid not null references public.devices(id) on delete cascade,
+  event_uid text not null,
+  kind text not null check (kind in ('bin_emptied','jug_replaced')),
+  occurred_at timestamptz not null,
+  level_before_pct numeric(5,2), level_after_pct numeric(5,2),
+  bottle_count_before int,
+  note text,
+  unique (device_id, event_uid)
+);
+
+-- Manual trial log for alert/SMS accuracy tests
+create table public.lab_alert_trials (
+  id uuid primary key default gen_random_uuid(),
+  device_id uuid not null references public.devices(id) on delete cascade,
+  trial_at timestamptz not null default now(),
+  expected_alert text not null check (expected_alert in ('jug_low','jug_empty','bin_full','device_offline','sensor_error')),
+  alert_received boolean not null,
+  sms_received boolean,
+  note text,
+  created_by uuid references auth.users(id)
+);
+
+-- Rejected / malformed device events, for debugging the integration
+create table public.ingest_errors (
+  id bigint generated always as identity primary key,
+  device_id uuid references public.devices(id) on delete set null,
+  received_at timestamptz not null default now(),
+  event_uid text, error text not null, raw jsonb
+);
+
+create table public.audit_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  actor uuid references auth.users(id),
+  action text not null,        -- alert_ack | txn_label | token_rotate | settings_update | export | device_update
+  target text, meta jsonb
+);
+```
+
+## 2. Security (`0002_rls.sql`)
+
+- `alter table … enable row level security` on **every** table above.
+- **Policies for `authenticated`**: `select` on everything **except** `device_credentials` using `public.is_admin()`. `app_settings` and `devices` also allow `update` for admins (devices: only `name, location, phase, is_active`; enforce with a column-limited RPC or a trigger that rejects other changes). `lab_alert_trials` allows admin `insert`.
+- **No insert/update/delete policies** on `events`, `heartbeats`, `level_readings`, `transactions`, `alerts`, `maintenance_events`, `device_state`, `ingest_errors`, `audit_log`. They are written only by `service_role` (the Edge Function / SQL functions).
+- `revoke all` on `device_credentials` from `anon, authenticated`.
+- `anon` has **no** policies on anything.
+- All views use `with (security_invoker = true)`; all aggregation functions are `security invoker` so RLS applies.
+- Admin-writes go through `security definer` RPCs with `set search_path = public` that start with `if not public.is_admin() then raise exception 'forbidden'; end if;` and write `audit_log`:
+  - `acknowledge_alert(p_alert uuid, p_note text)`
+  - `label_transaction(p_txn uuid, p_expected text, p_measured_ml numeric, p_note text)`
+  - `add_maintenance_note(p_id bigint, p_note text)`
+  - `log_export(p_dataset text, p_from timestamptz, p_to timestamptz, p_rows int)`
+- Realtime: add `devices`, `device_state`, `alerts`, `transactions` to the `supabase_realtime` publication. Realtime honors RLS.
+- Auth settings: **disable public signups**; require email confirmation for resets; set sensible password length (12+).
+
+## 3. Reporting functions and views (`0003_functions.sql`)
+
+All take `p_device uuid`, optional `p_from`, `p_to timestamptz`, `p_phase text default null` unless noted. Window defaults: last 30 days.
+
+| Function | Returns |
+|---|---|
+| `dashboard_kpis(p_device, p_phase)` | tx today/week/total, accepted/rejected totals, rejected by reason (non_pet, liquid_inside, other), completed count, water dispensed mL |
+| `daily_summary(...)` | per local day: tx, accepted, rejected, by reason, dispensed mL, room count, cold count |
+| `hourly_distribution(...)` | hour 0 to 23 (Asia/Manila) and transaction count |
+| `rejection_reasons(...)` | reason, count, share |
+| `temperature_counts(...)` | room, cold |
+| `latency_series(...)` | per bucket (hour/day): p50, p95, max `validation_latency_ms`; plus overall |
+| `device_uptime(p_device, p_from, p_to, p_gap_s default 90)` | `machine_uptime_pct`, `machine_downtime_s`, `outage_count`, and connectivity variant by `received_at` |
+| `outages(p_device, p_from, p_to, p_gap_s)` | start, end, duration |
+| `ingest_delay_stats(...)` | p50/p95/max of `received_at - occurred_at` |
+| `lab_metrics(p_device, p_from, p_to, p_phase)` | see §3.2 |
+
+### 3.1 Reference SQL
+
+```sql
+-- KPIs (week starts Monday in Asia/Manila)
+create or replace function public.dashboard_kpis(p_device uuid, p_phase text default null)
+returns table (tx_today int, tx_week int, tx_total int, accepted_total int, rejected_total int,
+               rej_non_pet int, rej_liquid int, rej_other int, completed_total int, water_dispensed_ml numeric)
+language sql stable as $$
+  with b as (select
+    (date_trunc('day',  now() at time zone 'Asia/Manila') at time zone 'Asia/Manila') as day_start,
+    (date_trunc('week', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila') as week_start)
+  select
+    count(*) filter (where t.started_at >= b.day_start)::int,
+    count(*) filter (where t.started_at >= b.week_start)::int,
+    count(*)::int,
+    count(*) filter (where t.validation_result = 'accepted')::int,
+    count(*) filter (where t.validation_result = 'rejected')::int,
+    count(*) filter (where t.reject_reason = 'non_pet')::int,
+    count(*) filter (where t.reject_reason = 'liquid_inside')::int,
+    count(*) filter (where t.reject_reason = 'other')::int,
+    count(*) filter (where t.final_status = 'completed')::int,
+    coalesce(sum(t.dispensed_ml) filter (where t.final_status = 'completed'), 0)
+  from public.transactions t, b
+  where t.device_id = p_device and (p_phase is null or t.phase = p_phase);
+$$;
+
+-- Peak hours
+create or replace function public.hourly_distribution(p_device uuid, p_from timestamptz, p_to timestamptz, p_phase text default null)
+returns table (hour int, tx_count int) language sql stable as $$
+  select h.hour, count(t.id)::int
+  from generate_series(0,23) as h(hour)
+  left join public.transactions t
+    on t.device_id = p_device and t.started_at >= p_from and t.started_at < p_to
+   and (p_phase is null or t.phase = p_phase)
+   and extract(hour from t.started_at at time zone 'Asia/Manila')::int = h.hour
+  group by h.hour order by h.hour;
+$$;
+
+-- Machine uptime from heartbeat gaps. Sentinels at p_from / p_to (clamp p_from to the device's first heartbeat).
+create or replace function public.device_uptime(p_device uuid, p_from timestamptz, p_to timestamptz, p_gap_s int default 90)
+returns table (uptime_pct numeric, downtime_s bigint, outage_count int)
+language sql stable as $$
+  with pts as (
+    select occurred_at as ts from public.heartbeats
+      where device_id = p_device and occurred_at >= p_from and occurred_at <= p_to
+    union all select p_from union all select p_to
+  ), o as (select ts, lag(ts) over (order by ts) as prev from pts),
+  g as (select extract(epoch from ts - prev) as gap_s from o where prev is not null)
+  select
+    round(100 * (1 - coalesce(sum(gap_s) filter (where gap_s > p_gap_s),0) / nullif(extract(epoch from p_to - p_from),0)), 2),
+    coalesce(sum(gap_s) filter (where gap_s > p_gap_s),0)::bigint,
+    (count(*) filter (where gap_s > p_gap_s))::int
+  from g;
+$$;
+```
+
+### 3.2 `lab_metrics` definition (only rows with `expected_outcome` not null)
+
+- `actual_outcome` = `accept` if `validation_result='accepted'`; else `reject_non_pet` / `reject_liquid` / `reject_other` from `reject_reason`.
+- **Accuracy** = count(expected = actual) / count(labelled).
+- **Confusion matrix**: count grouped by (expected, actual).
+- **Liquid rejection rate** = count(expected='reject_liquid' and actual='reject_liquid') / count(expected='reject_liquid').
+- **Non-PET rejection rate** = same pattern with `reject_non_pet`.
+- **False accept** = expected reject_* but actual accept. **False reject** = expected accept but actual reject_*.
+- **Dispensing precision** over rows with `measured_ml` and `credit_ml`: MAE = avg(|measured − credit|); mean % error = avg(100·(measured − credit)/credit); stddev of the error. Second set comparing `dispensed_ml` vs `measured_ml`.
+- **Response time**: avg, p50, p95 of `validation_latency_ms` (percentile_cont).
+- Always return `n` for every metric. Never divide by zero (return null).
+- **Alert accuracy** from `lab_alert_trials`: alert_received rate and sms_received rate per `expected_alert`.
+
+## 4. Scheduled job (`0004_cron.sql`)
+
+Enable `pg_cron`. Every minute `mark_offline_devices()`:
+1. For each active device with `last_seen_at < now() - offline_after_s` and **no open `device_offline` alert**: insert alert `type='device_offline'`, `severity='critical'`, `sms_status='not_applicable'`, `alert_uid='srv-offline-<epoch>'`, `occurred_at = last_seen_at + offline_after_s` (when it became offline).
+2. Optionally set `device_state.machine_state` to `'unknown'` is **not** done; keep last known state, and let the UI compute offline from `last_seen_at`.
+3. Housekeeping nightly: none deleted by default (thesis data kept). Optionally prune `events.payload` older than 180 days only if storage requires it.
+
+## 5. Seed (`0005_seed.sql` and README)
+
+- Insert `app_settings` defaults and device `BB-001` (phase `lab`).
+- Provide a README snippet to generate a device token and store only its hash:
+  `insert into device_credentials(device_id, token_hash) values (<id>, encode(digest('<token>','sha256'),'hex'));`
+  Token format: `bb_dev_` + 32 random bytes base64url. Show it once.
+- Provide a snippet to create the first admin: create the user in Supabase Auth, then
+  `insert into profiles(id, full_name) values ('<auth user uuid>', '<name>');`
+
+## 6. Alert lifecycle rules (inside `ingest_events`)
+
+- **Create**: an `alert` or `sensor_error` event inserts an alert; the partial unique index prevents duplicates while one is open (the raw event is still stored).
+- **Auto-resolve**:
+  - `jug_low` / `jug_empty`: on `maintenance` event `jug_replaced`, or when a `level_reading` shows the jug above the low threshold by at least 10 points (`resolved_by='level_recovered'`).
+  - `bin_full`: on `maintenance` event `bin_emptied`, or when the bin level drops below the threshold.
+  - `device_offline`: when any accepted heartbeat/event arrives (`resolved_by='heartbeat'`).
+  - `sensor_error`: manual only, or when the machine sends the same sensor's `sensor_error` with `code='ok'`.
+- **SMS result**: `sms_result` event `{alert_uid, sms_status, sms_sent_at}` updates the matching alert. It can arrive much later (store-and-forward); if the alert does not exist yet, keep the event in `events` and re-apply when the alert appears (process `sms_result` after alerts inside the same batch, and on a later batch look up pending ones).
+- **Acknowledge** is separate from resolve.
+
+## 7. Ingest endpoint (Edge Function `ingest`)
+
+`POST {SUPABASE_URL}/functions/v1/ingest` with `verify_jwt = false` (it uses its own device auth).
+
+**Headers**: `Authorization: Bearer bb_dev_<token>`, `Content-Type: application/json`.
+
+**Request**
+```json
+{
+  "device_code": "BB-001",
+  "sent_at": "2026-11-10T07:40:00Z",
+  "events": [
+    {
+      "event_uid": "BB-001-000123",
+      "type": "bottle_validation",
+      "occurred_at": "2026-11-10T07:39:41.250Z",
+      "txn_id": "BB-001-T000045",
+      "data": { "result": "accepted", "weight_g": 22.4, "detection_class": "pet_bottle",
+                "detection_confidence": 0.93, "validation_latency_ms": 840, "credit_ml": 150 }
+    }
+  ]
+}
+```
+Limits: up to 100 events per request, body at most 256 KB. `occurred_at` is stamped by the Pi (NTP-synced), not the ESP32.
+
+**Processing order**
+1. Validate token: SHA-256 the bearer token, constant-time compare with `device_credentials.token_hash`; the token must belong to `device_code`; device must be `is_active`. Otherwise `401`.
+2. Validate the envelope with Zod. Invalid envelope → `422`.
+3. Call `rpc('ingest_events', { p_device, p_events })` using the service-role client (secret read from function env). One database transaction per request; each event handled independently (savepoint), so one bad event does not fail the batch.
+4. Per event: insert into `events` (`on conflict (device_id, event_uid) do nothing`; a conflict means **duplicate**, skip derived updates), then apply it (§8).
+5. Update `devices.last_seen_at = greatest(last_seen_at, received_at)`. Updating `last_seen_at` happens even when the events were old backfill (the device is clearly reachable now).
+
+**Response `200`**
+```json
+{ "accepted": ["BB-001-000123"], "duplicates": [], "rejected": [{"event_uid":"BB-001-000124","error":"level out of range"}] }
+```
+The Pi deletes `accepted` and `duplicates` from its queue; `rejected` events go to a dead-letter table (never retried). `5xx` and network errors are retried with exponential backoff and jitter. `429` honors `Retry-After`.
+
+Never log tokens or full payloads at info level. Write per-event failures to `ingest_errors`.
+
+## 8. Event types and how they are applied
+
+| `type` | `data` fields | Effect |
+|---|---|---|
+| `boot` | `firmware_version`, `reset_reason`, `config{credit_ml, idle_choose_s, idle_prompt_s, container_wait_s, jug_low_pct, bin_full_pct}` | update `devices.firmware_version`, `device_state.reported_config`; log a "boot" row in the health timeline |
+| `heartbeat` | `uptime_s`, `machine_state`, `lockout_active`, `wifi_rssi_dbm`, `gsm_rssi`, `queue_depth`, `network_latency_ms` | insert `heartbeats` (unique by `occurred_at`); update `device_state`; resolve open `device_offline` |
+| `level_reading` | `bin_level_pct`, `jug_level_pct`, `bin_status`, `jug_status`, `bin_bottle_count`, `bin_weight_g`, `jug_weight_g` | insert `level_readings`; update `device_state` only if `occurred_at` is newer than `levels_updated_at`; clamp values to 0 to 100 and set `was_clamped` |
+| `bottle_validation` | `result`, `reject_reason?`, `weight_g`, `detection_class`, `detection_confidence`, `validation_latency_ms`, `credit_ml` | upsert `transactions` by (`device_id`,`txn_id`); rejected → `final_status='rejected'`; accepted → stays `in_progress` unless a terminal event exists |
+| `temperature_selected` | `temperature` (`room`/`cold`) | set `transactions.temperature` |
+| `dispense_completed` | `temperature`, `target_ml`, `dispensed_ml`, `duration_ms` | set dispensed fields, `final_status='completed'`, `completed_at` |
+| `dispense_error` | `error_code` | `final_status='dispense_error'` |
+| `credit_cancelled` | `cause`: `user` / `idle_timeout` / `container_timeout` / `system` | `cancelled_user` / `cancelled_timeout` / `cancelled_timeout` / `cancelled_other` |
+| `alert` | `alert_type`, `severity`, `message`, `sms_status`, `sms_sent_at?`, `details?` | create alert (§6) |
+| `sensor_error` | `sensor`, `code`, `message` | create alert `type='sensor_error'`, `details.sensor` |
+| `sms_result` | `alert_uid`, `sms_status`, `sms_sent_at` | update alert SMS fields |
+| `maintenance` | `kind`, `level_before_pct`, `level_after_pct`, `bottle_count_before?` | insert `maintenance_events`; auto-resolve related alerts |
+
+**Transaction rules**
+- Events of one transaction can arrive in any order or batch. The row is created on the first event seen; `started_at = least(started_at, occurred_at)`.
+- **Terminal states win**: once `final_status` is terminal (`rejected`, `completed`, `cancelled_*`, `dispense_error`), a late non-terminal event never reverts it. If two terminal events conflict, keep the one with the later `occurred_at`.
+- `phase` is copied from the device when the row is created.
+- A transaction stuck in `in_progress` for over 10 minutes is shown as "Incomplete" in the UI (do not mutate it).
+
+**Validation and data-quality rules**
+- Reject events with unknown `type`, missing `event_uid`, `occurred_at` unparseable, or more than 5 min in the future (clamp to `received_at`, flag in `ingest_errors` as a warning).
+- Reject `bottle_validation` where `result='rejected'` has no `reject_reason`, or `accepted` has one.
+- Clamp percentages to 0 to 100 (flag); reject negative latencies.
+- `txn_id` required for all transaction-related types.
+
+## 9. Environment variables (`.env.example`)
+
+```
+# Frontend (public)
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
+VITE_INACTIVITY_TIMEOUT_MIN=30
+VITE_APP_TIMEZONE=Asia/Manila
+
+# Edge Function secrets (never in the browser, never committed)
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_URL=
+```
+
+## 10. Device simulator (`tools/simulator`)
+
+A CLI that behaves like the Pi gateway so the whole dashboard can be built and demoed with no hardware. Config via flags or env: `--url`, `--token`, `--device BB-001`.
+
+Modes:
+- `live`: continuous. Heartbeat every 30 s, random bottle transactions at a realistic rate (about 70 % accepted; rejections split among non-PET, liquid, other), 150 mL dispenses, room/cold mix, `level_reading` after each accepted bottle (bin rising, jug falling). Triggers `jug_low` and `bin_full` alerts with SMS status `sent`, later followed by an `sms_result` event; then `maintenance` events (jug replaced, bin emptied).
+- `backfill --days 14`: generates historical data with a daily rhythm and peaks around class breaks (e.g. 10:00 to 11:00, 12:00 to 13:00 Asia/Manila), sent in batches of 100 with old `occurred_at`.
+- `outage --minutes 10`: stops sending, queues events locally, then flushes them (tests offline detection, `device_offline` alert, backfill, uptime).
+- `chaos`: duplicates events, shuffles order within a batch, sends a bad event (invalid level, missing reason), sends a bad token (expect 401), and sends a future-dated event.
+- `lab`: creates labelled-ready trials so the Lab Testing page has data (admin labels them in the UI; optionally `--auto-label` to write ground truth via the service role for demos only).
+
+Deterministic with `--seed`.
+
+## 11. Raspberry Pi uploader expectations (for future integration; do not build now)
+
+- SQLite queue on the Pi: `queue(id integer primary key, event_uid text unique, body text, created_at, attempts int, next_try_at)`; events deleted only after the server acknowledges them.
+- Batches ≤ 100 events, ordered by `occurred_at`; backoff with jitter; separate dead-letter table for `rejected` events.
+- Heartbeat includes `queue_depth` and the measured `network_latency_ms` of the previous successful POST.
+- The device token is stored in a root-only file; it can be rotated from the Devices page.

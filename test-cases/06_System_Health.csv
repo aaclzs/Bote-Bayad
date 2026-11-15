@@ -1,0 +1,33 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","System Health"
+"Test Category","Reliability, Functionality"
+"Tested by",""
+"Test Date",""
+"Pre-condition","Administrator is signed in; heartbeats for BB-001 exist for the selected period, including at least one gap longer than offline_after_s (90 s)."
+
+"Pass","=COUNTIF(E14:E24,""Pass"")"
+"Fail","=COUNTIF(E14:E24,""Fail"")"
+"Pending","=COUNTIF(E14:E24,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A24,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Uptime","","","","",""
+"TC57","Checking machine uptime versus dashboard connectivity","1. Open /health and select 7 days.
+2. Read both uptime figures and open their tooltips.
+3. Compare with the tested period.","Both percentages are shown with a definition: machine uptime uses heartbeat occurred_at and ignores backfill delay, connectivity uses received_at. A Wi-Fi outage with a running machine lowers connectivity but not machine uptime.","Pending","Backfilled heartbeats must be included in machine uptime."
+"TC58","Checking the outage list","1. Open /health with a known gap in heartbeats.
+2. Read the outage rows.","The list shows start, end and duration for each gap longer than offline_after_s, ordered by start time, and matches the gap that was created.","Pending","Gap threshold comes from offline_after_s, default 90 s."
+"2. Communication","","","","",""
+"TC59","Checking IoT communication latency and ingest delay","1. Open /health.
+2. Read the network latency statistics and the ingest delay.","Latency from network_latency_ms is shown as p50, p95 and max, and ingest delay is shown from received_at minus occurred_at so a store-and-forward backlog is visible.","Pending","Sustained high ingest delay indicates the Pi queue is flushing late."
+"TC60","Checking the heartbeat timeline","1. Open /health and read the timeline.
+2. Identify the known outage window.","One dot is drawn per expected heartbeat interval and the outage appears as a visible gap with its times.","Pending","Expected interval comes from heartbeat_s (default 30 s)."
+"TC61","Checking signal strength over time","1. Open /health.
+2. Read the Wi-Fi and GSM series.","Wi-Fi RSSI and GSM values from heartbeats are plotted over the selected period with their units and a readable axis.","Pending","Missing samples must leave gaps, not zero values."
+"3. Reliability","","","","",""
+"TC62","Checking the sensor error log","1. Send a sensor_error event for bin_load_cell.
+2. Open /health.","The error appears in the sensor error log grouped under the sensor name with its timestamp and code, and the matching alert is listed on /alerts.","Pending","Use test data: sensor bin_load_cell, code load_cell_fault."
+"TC63","Checking ingest rejections","1. Send an event that ingest must reject, for example a rejected validation without a reason.
+2. Open /health.","The rejected event appears in the ingest rejections list with its event_uid and error reason, without exposing the device token.","Pending","The full raw payload stays in ingest_errors for debugging."
+"TC64","Checking SMS reliability counters","1. Open /health with a mix of sent, failed and pending alerts.
+2. Read the SMS reliability section.","Sent, failed and pending SMS counts are shown, alerts with status not_applicable are excluded, and the totals match the Alerts page counters.","Pending","Same source as the Alerts page counters."

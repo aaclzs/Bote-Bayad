@@ -1,0 +1,31 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","Analytics"
+"Test Category","Functionality, Usability"
+"Tested by",""
+"Test Date",""
+"Pre-condition","Administrator is signed in; transactions for BB-001 exist across at least seven days with room and cold selections, rejections and completed dispenses."
+
+"Pass","=COUNTIF(E14:E22,""Pass"")"
+"Fail","=COUNTIF(E14:E22,""Fail"")"
+"Pending","=COUNTIF(E14:E22,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A22,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Trend Charts","","","","",""
+"TC50","Checking accepted versus rejected over time","1. Open /analytics with a 30-day range.
+2. Switch the granularity between daily and hourly.
+3. Compare a bucket with the Transactions page count for the same day.","A stacked bar chart counts accepted and rejected per bucket and the figures match the transaction list for that period.","Pending","The date range and phase filter apply to every widget on the page."
+"TC51","Checking the rejection reasons chart","1. Open /analytics and read the rejection reasons widget.
+2. Compare the counts and shares with the transaction filters.","The chart shows the count and percentage for Non-PET, Liquid inside and Other, and the shares add up to 100% of rejections.","Pending","Percentage is of rejected transactions, not of all transactions."
+"TC52","Checking room versus cold selection counts","1. Open /analytics.
+2. Read the room and cold figures and their share.","The widget shows the number of room and cold selections and their share of completed transactions, matching the temperature filter counts.","Pending","Selections are taken from temperature_selected events."
+"TC53","Checking peak usage hours","1. Open /analytics.
+2. Read the peak-hours chart.","Transactions per hour from 0 to 23 in Asia/Manila are charted and the three busiest hours are highlighted.","Pending","Hours are local to Asia/Manila, not UTC."
+"TC54","Checking water dispensed per day and cumulative","1. Open /analytics.
+2. Read the daily bars and the cumulative line.","Daily dispensed millilitres come from completed transactions and the cumulative series rises by the daily values.","Pending","Compare with the water dispensed KPI total for the same range."
+"2. Quality Metrics","","","","",""
+"TC55","Checking the latency chart and histogram","1. Open /analytics.
+2. Read the p50 and p95 series and the histogram.","Latency is charted per bucket using validation_latency_ms with p50 and p95 values, and the histogram shows the distribution for the same range.","Pending","Only rows with a measured latency are included."
+"TC56","Checking the detection confidence distribution and table view","1. Open /analytics.
+2. Read the confidence histogram split by accepted and rejected.
+3. Toggle the table view on one chart.","The histogram groups detection_confidence by result, and the table view lists the same values as rows with the chart hidden.","Pending","Every chart needs a table-view toggle and a blank body when no data exists."

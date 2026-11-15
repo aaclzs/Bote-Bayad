@@ -1,0 +1,34 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","Alerts and Notifications"
+"Test Category","Functionality, Reliability"
+"Tested by",""
+"Test Date",""
+"Pre-condition","Administrator is signed in; alerts exist for BB-001 including at least one device_offline alert with SMS status N/A and one jug_low alert with SMS status Sent."
+
+"Pass","=COUNTIF(E14:E24,""Pass"")"
+"Fail","=COUNTIF(E14:E24,""Fail"")"
+"Pending","=COUNTIF(E14:E24,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A24,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Alert Log","","","","",""
+"TC42","Checking the alert log contents","1. Open /alerts with the All tab selected.
+2. Read a jug_low alert and an acknowledged device_offline alert.","Each row shows time, type, severity, message, SMS status, SMS time, status (Open, Acknowledged or Resolved), resolved time and resolved reason. Times are in Asia/Manila.","Pending","Alert types are Jug low, Jug empty, Bin full, Device offline and Sensor error."
+"TC43","Checking that a device offline alert shows SMS N/A","1. Open /alerts and find a Device offline alert.
+2. Hover the SMS badge.","The SMS column reads N/A and a tooltip explains that a machine which cannot be reached cannot send an SMS either. No pending or failed status is shown for these alerts.","Pending","These alerts are created server-side with sms_status not_applicable."
+"TC44","Checking alert filters and tabs","1. Filter by type Jug low, status Open, SMS status Sent and a 7-day range.
+2. Switch between the Open and All tabs.","Only matching alerts are listed, the Open tab excludes acknowledged and resolved rows, and switching tabs keeps the current filters.","Pending","Acknowledge keeps an alert open; only resolution removes it from the Open tab."
+"TC45","Checking the alert counters","1. Open /alerts.
+2. Compare the counters with the filtered table totals.","The counters show open alerts, the SMS sent rate and the failed SMS count, calculated from the same data as the table.","Pending","SMS N/A alerts must not be counted as sent or failed."
+"2. Acknowledge","","","","",""
+"TC46","Checking that acknowledging an alert persists and is audited","1. Sign in and locate an open alert (for example jug_low).
+2. Click Acknowledge and confirm without a note.
+3. Reload the page and reopen the alert.","The alert shows Acknowledged with the admin name and time, the open counter is unchanged, and a new alert_ack entry appears in audit_log.","Pass","Verified from the Overview open-alerts card in mock mode; the Alerts page uses the same action and RPC."
+"TC47","Checking that acknowledging does not resolve the alert","1. Acknowledge a jug_low alert.
+2. Wait for a jug_replaced maintenance event or for the jug level to rise above the low threshold plus 10 points.","The alert stays open and acknowledged until the maintenance event or level recovery, then it becomes Resolved with the resolving reason recorded.","Pending","Acknowledgement and resolution are separate by design."
+"3. SMS Lifecycle","","","","",""
+"TC48","Checking that a late SMS result updates the alert","1. Trigger an alert whose sms_status is pending.
+2. Deliver the sms_result event with sms_status sent and sms_sent_at.
+3. Reload /alerts.","The matching alert changes from Pending to Sent and stores the SMS time, even if the result arrives long after the alert.","Pending","If the result arrives before the alert exists it is kept in events and applied later."
+"TC49","Checking that duplicate open alerts are prevented","1. Send two alert events of type jug_low with different event_uids while the first is still open.
+2. Open /alerts.","Only one open jug_low alert exists; the second raw event is stored but no second alert is created. After resolution a new jug_low alert can be raised again.","Pending","The partial unique index allows one open alert per device, type and sensor."

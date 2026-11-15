@@ -1,0 +1,49 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","Dashboard Overview"
+"Test Category","Functionality, Usability, Reliability"
+"Tested by",""
+"Test Date",""
+"Pre-condition","Administrator is signed in; device BB-001 exists with phase lab; the live feed is running so last_seen_at is current and level readings are being reported."
+
+"Pass","=COUNTIF(E14:E33,""Pass"")"
+"Fail","=COUNTIF(E14:E33,""Fail"")"
+"Pending","=COUNTIF(E14:E33,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A33,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Machine Status","","","","",""
+"TC20","Checking the machine status card with a reporting device","1. Open the Overview while the machine is sending heartbeats.
+2. Read the status card from top to bottom.","The card shows the Online badge, last seen in relative and absolute time, the machine state, firmware version, Wi-Fi and GSM signal, queue depth and uptime, plus the device code and phase.","Pass","All values come from device_state and devices; no value may be hard-coded."
+"TC21","Checking that machine state changes appear without a refresh","1. Start a bottle transaction through the simulator.
+2. Watch the machine state while the machine validates, waits for a choice and dispenses.","The state chip moves through Validating, Awaiting choice and Dispensing, then returns to Idle, without reloading the page.","Pending","The card refreshes through the live data feed; confirm the change is visible within about 5 seconds."
+"TC22","Checking the lockout chip when the machine refuses bottles","1. Let the jug level fall to or below the low threshold (20%).
+2. Open the Overview.","The machine reports locked_low_jug and the card shows the Lockout chip next to the state.","Pending","Test data: jug level 18% with jug_low_pct 20 in the reported configuration."
+"TC23","Checking the phase indicator","1. Open the Overview for a device whose phase is lab.
+2. Switch the device phase to pilot on the Devices page and return.","The card shows Lab first and Pilot after the change, matching devices.phase.","Pass","Phase is displayed from the device record, not from a fixed label."
+"2. Level Indicators","","","","",""
+"TC24","Checking the water jug bar with a healthy level","1. Open the Overview with the jug above the low threshold.
+2. Inspect the jug card and the bar.","The jug shows the percentage, the OK badge and a blue fill. A tick on the track marks Low 20% with its label, and the caption reads as of with the update time.","Pass","The threshold comes from the reported configuration (jug_low_pct)."
+"TC25","Checking the jug LOW and EMPTY states","1. Let the jug fall to 20%.
+2. Continue until the jug reaches 0%.","At 20% the badge changes to LOW and the fill turns amber. At 0% the badge changes to EMPTY, the fill turns red and the machine reports lockout.","Pending","Produce the levels with the simulator or a level_reading event; capture both states."
+"TC26","Checking the collection bin card and its Estimated label","1. Open the Overview and read the bin card.
+2. Compare the percentage with the bottle count and weight.","The bin card carries the Estimated chip, shows OK or FULL, and marks Full 90% on the track. The caption shows the bottle count and weight and an as of time.","Pass","Bin level is an estimate from bottle count and weight; the chip must always be visible."
+"TC27","Checking the bar colours by status","1. Inspect the jug bar while OK, LOW and EMPTY.
+2. Inspect the bin bar while OK and FULL.","The fill is blue when OK, amber when the jug is low or the bin is nearing full, and red when empty or full. No gradient, wave or drop imagery is used.","Pending","Colour is never the only signal; the badge text must still state the status."
+"3. KPI Cards","","","","",""
+"TC28","Checking the transactions KPI (today, this week, total)","1. Open the Overview and read the Transactions today card.
+2. Compare the figures with the Transactions page counts for today and this week.","The card shows today, this week and total counts. Today counts from 00:00 Asia/Manila and the week from Monday 00:00 Asia/Manila.","Pass","Verified in mock mode against the generated data set."
+"TC29","Checking the accepted versus rejected KPI","1. Open the Overview.
+2. Compare accepted and rejected counts with the rejection rate shown.","The card shows the accepted count, the rejected count and the rejection rate calculated as rejected divided by accepted plus rejected.","Pass","Values must match the Transactions page for the same phase filter."
+"TC30","Checking the rejection reasons KPI","1. Open the Overview.
+2. Read the Non-PET, Liquid and Other figures.","The card splits rejections into Non-PET, Liquid and Other, and their sum equals the rejected total.","Pass","Test data includes all three reasons."
+"TC31","Checking the water dispensed KPI","1. Open the Overview.
+2. Compare the millilitre value with the litres line below it.","The card shows total water dispensed in mL and the same value in litres, counting only completed transactions.","Pass","The flow-sensor dispensed_ml is the source, not the credit volume."
+"4. Activity and Lists","","","","",""
+"TC32","Checking today's activity chart","1. Open the Overview and look at the activity card.
+2. Hover a bar.","A bar chart shows transactions per hour for the current Asia/Manila day, 0 to 23, with the current hour highlighted and a tooltip giving the hour and count.","Pass","Chart height is compact (about 220 px) and the axis stays readable."
+"TC33","Checking the recent transactions list","1. Open the Overview.
+2. Read the last ten rows and use the View all link.","Ten most recent transactions are listed with time, result, reject reason, temperature, dispensed mL and final status, and View all opens /transactions.","Pass","Rows are ordered newest first; an empty state must render nothing."
+"5. Offline Behaviour","","","","",""
+"TC34","Checking the offline banner and last-known state","1. Stop the live feed so no heartbeat arrives for longer than offline_after_s (90 s).
+2. Wait for the Overview to re-evaluate.
+3. Restart the feed.","After 90 seconds the badge turns Offline, a banner states when the machine went offline, the bars are greyed and captions read Last known. When heartbeats resume the badge returns to Online and the banner disappears.","Pending","The check runs every 5 seconds; also confirm the device_offline alert created by the server job."

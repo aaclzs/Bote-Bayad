@@ -1,0 +1,32 @@
+"System Name","Bote-Bayad Admin Dashboard"
+"Module","Data Export"
+"Test Category","Functionality, Usability"
+"Tested by",""
+"Test Date",""
+"Pre-condition","Administrator is signed in; transactions, alerts, level readings, heartbeats and maintenance events exist for BB-001."
+
+"Pass","=COUNTIF(E14:E22,""Pass"")"
+"Fail","=COUNTIF(E14:E22,""Fail"")"
+"Pending","=COUNTIF(E14:E22,""Pending"")"
+"Number of test cases","=COUNTIF(A14:A22,""TC*"")"
+
+"ID","Test Case Description","Test Case Procedure & Test Data","Expected Output","Result","Note"
+"1. Dataset Selection","","","","",""
+"TC82","Checking the available datasets and their filters","1. Open /export.
+2. Inspect each dataset card.
+3. Export transactions for the last 7 days with phase lab.","Seven datasets are offered: transactions, alerts, level_readings, heartbeats, maintenance_events, lab_metrics_summary and daily_summary. Each card has a date range and a phase filter, and the file contains only the selected period and phase.","Pending","Datasets are generated client-side from query results."
+"TC83","Checking chunked fetching, progress and cancel","1. Export a dataset larger than 2,000 rows.
+2. Watch the progress indicator.
+3. Cancel one export and start it again.","Rows are fetched in chunks of 1,000 with a visible progress indicator, Cancel stops the export without downloading a partial file, and the browser is never asked to load the whole table at once.","Pending","Use the 30-day range with backfilled transactions to exceed 2,000 rows."
+"2. File Format","","","","",""
+"TC84","Checking UTF-8 encoding and Excel compatibility","1. Export transactions.
+2. Open the file in Microsoft Excel.
+3. Inspect the first bytes.","The file is UTF-8 with a BOM, uses CRLF line endings, and Excel shows accents and the ñ in Parañaque correctly rather than mojibake.","Pending","Keep a sample file as evidence for the thesis appendix."
+"TC85","Checking field quoting and escaping","1. Export a dataset that contains a message with a comma and a quote character.
+2. Open the file in a text editor.","Fields containing commas, quotes or line breaks are wrapped in double quotes and embedded quotes are doubled, so the column count stays constant on every row.","Pending","Add a test alert message such as Bin full, please empty (urgent)."
+"TC86","Checking the CSV injection guard","1. Insert a transaction or alert whose text begins with = or + or - or @.
+2. Export and open it in a spreadsheet.","Text cells starting with those characters are prefixed with an apostrophe, numeric cells such as -12.5 remain numbers, and no cell is executed as a formula.","Pending","Check the raw file, not only the spreadsheet rendering."
+"TC87","Checking timestamps and the filename","1. Export a dataset with a known date range.
+2. Inspect the two timestamp columns and the file name.","Each row carries an ISO UTC timestamp and an Asia/Manila text timestamp, and the file is named bote-bayad_dataset_from_to_yyyyMMdd-HHmm.csv.","Pending","Example: bote-bayad_transactions_20261001_20261110_20261110-2015.csv"
+"TC88","Checking the export audit entry","1. Export the alerts dataset.
+2. Open audit_log as an administrator.","An export entry records the admin, the dataset, the from and to range, the row count and the time.","Pending","Written through the log_export RPC, not by direct insert."
