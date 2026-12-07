@@ -3,7 +3,6 @@
 import {
   buildBackfillBatches,
   buildChaosBatch,
-  buildLabBatches,
   buildOutageQueue,
   createMachine,
   tick,
@@ -12,13 +11,12 @@ import {
 import type { DeviceEvent } from '../../src/lib/mock/types'
 
 interface Options {
-  mode: 'live' | 'backfill' | 'outage' | 'chaos' | 'lab'
+  mode: 'live' | 'backfill' | 'outage' | 'chaos'
   url: string
   token: string
   device: string
   days: number
   minutes: number
-  count: number
   seed: number
   speed: number
 }
@@ -34,8 +32,8 @@ function fail(message: string): never {
 function parseArgs(argv: string[]): Options {
   const [modeArg, ...rest] = argv
   const mode = (modeArg ?? 'live') as Options['mode']
-  if (!['live', 'backfill', 'outage', 'chaos', 'lab'].includes(mode)) {
-    fail(`unknown mode "${modeArg}". Use live | backfill | outage | chaos | lab.`)
+  if (!['live', 'backfill', 'outage', 'chaos'].includes(mode)) {
+    fail(`unknown mode "${modeArg}". Use live | backfill | outage | chaos.`)
   }
 
   const flags = new Map<string, string>()
@@ -64,7 +62,6 @@ function parseArgs(argv: string[]): Options {
     device: flags.get('device') ?? process.env.DEVICE_CODE ?? 'BB-001',
     days: Number(flags.get('days') ?? 14),
     minutes: Number(flags.get('minutes') ?? 10),
-    count: Number(flags.get('count') ?? 24),
     seed: Number(flags.get('seed') ?? process.env.SIM_SEED ?? 20261110),
     speed: Number(flags.get('speed') ?? 1),
   }
@@ -257,18 +254,6 @@ async function runChaos(options: Options): Promise<void> {
   report()
 }
 
-async function runLab(options: Options): Promise<void> {
-  console.log(`lab: ${options.count} trials`)
-  const machine = machineFor(options)
-  const { batches, specs } = buildLabBatches(machine, options.count, Date.now())
-  for (let index = 0; index < batches.length; index += 1) {
-    await post(options, batches[index], options.token, `[${index + 1}/${batches.length}] `)
-  }
-  const accepted = specs.filter((spec) => spec.machineAccepted).length
-  console.log(`  ${accepted}/${specs.length} accepted by the machine; label them in the dashboard`)
-  report()
-}
-
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2))
   console.log(`mode=${options.mode} device=${options.device} seed=${options.seed}`)
@@ -285,9 +270,6 @@ async function main(): Promise<void> {
       break
     case 'chaos':
       await runChaos(options)
-      break
-    case 'lab':
-      await runLab(options)
       break
   }
 }

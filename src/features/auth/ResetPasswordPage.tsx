@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input'
 import { isMockMode } from '@/lib/env'
 
 import { clearSession, consumeRecoveryToken, setPassword } from './authStore'
+import { MIN_PASSWORD_LENGTH, PASSWORD_LENGTH_ERROR } from './passwordPolicy'
 
 export function ResetPasswordPage() {
   const [params] = useSearchParams()
@@ -23,8 +24,8 @@ export function ResetPasswordPage() {
     event.preventDefault()
     setError(null)
 
-    if (password.length < 12) {
-      setError('Use at least 12 characters.')
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(PASSWORD_LENGTH_ERROR)
       return
     }
     if (password !== confirm) {
@@ -73,8 +74,8 @@ export function ResetPasswordPage() {
         ) : (
           <>
             <p className="mt-3 text-caption text-muted">
-              Choose a password of at least 12 characters. Signing in elsewhere will require the new
-              password.
+              Choose a password of at least {MIN_PASSWORD_LENGTH} characters. Signing in elsewhere
+              will require the new password.
             </p>
 
             <form className="mt-6 flex flex-col gap-4" onSubmit={onSubmit} noValidate>
@@ -83,7 +84,7 @@ export function ResetPasswordPage() {
                 type="password"
                 name="password"
                 autoComplete="new-password"
-                placeholder="••••••••••••"
+                placeholder="••••••••"
                 value={password}
                 onChange={(event) => setPasswordValue(event.target.value)}
                 disabled={pending}
@@ -94,7 +95,7 @@ export function ResetPasswordPage() {
                 type="password"
                 name="confirmPassword"
                 autoComplete="new-password"
-                placeholder="••••••••••••"
+                placeholder="••••••••"
                 value={confirm}
                 onChange={(event) => setConfirm(event.target.value)}
                 error={error}

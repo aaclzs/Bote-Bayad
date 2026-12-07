@@ -47,9 +47,4 @@ export const queryKeys = {
 
   maintenance: (deviceId: string, window: DateWindow, phase: string) =>
     ['maintenance', deviceId, window, phase] as const,
-
-  labQueue: (deviceId: string) => ['lab', 'queue', deviceId] as const,
-  labMetrics: (deviceId: string, window: DateWindow, phase: string) =>
-    ['lab', 'metrics', deviceId, window, phase] as const,
-  labAlertTrials: (deviceId: string) => ['lab', 'alert-trials', deviceId] as const,
 } as const

@@ -217,7 +217,7 @@ create table public.audit_log (
   - `add_maintenance_note(p_id bigint, p_note text)`
   - `log_export(p_dataset text, p_from timestamptz, p_to timestamptz, p_rows int)`
 - Realtime: add `devices`, `device_state`, `alerts`, `transactions` to the `supabase_realtime` publication. Realtime honors RLS.
-- Auth settings: **disable public signups**; require email confirmation for resets; set sensible password length (12+).
+- Auth settings: **disable public signups**; require email confirmation for resets; set sensible password length (8+).
 
 ## 3. Reporting functions and views (`0003_functions.sql`)
 

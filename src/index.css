@@ -105,20 +105,20 @@
 }
 
 .nav-item-compact {
-  height: 40px;
+  height: 36px;
 }
 
 .nav-list-compact {
-  gap: 4px;
+  gap: 2px;
 }
 
 @media (max-height: 639px) {
   .nav-item-compact {
-    height: 36px;
+    height: 32px;
   }
 
   .nav-list-compact {
-    gap: 2px;
+    gap: 1px;
   }
 }
 

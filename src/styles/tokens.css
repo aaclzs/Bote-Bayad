@@ -53,4 +53,14 @@
   --grad-water: linear-gradient(180deg, #8db9f6 0%, #5e9af0 100%);
   --grad-primary: linear-gradient(135deg, #3e85ee 0%, #2d6fe0 100%);
   --grad-card-top: linear-gradient(180deg, rgba(220, 233, 252, 0.65) 0%, rgba(255, 255, 255, 0) 60%);
+
+  --chart-accepted: #3e85ee;
+  --chart-rejected: #f2a03d;
+  --chart-non-pet: #3e85ee;
+  --chart-liquid: #5ccbdd;
+  --chart-other: #94a3b8;
+  --chart-room: #9cc2f6;
+  --chart-cold: #2d6fe0;
+  --chart-periwinkle: #7c8cf0;
+  --chart-slate: #94a3b8;
 }

@@ -12,12 +12,15 @@ import {
 import { isMockMode } from '@/lib/env'
 import { mockIngest } from '@/lib/mock/ingest'
 import { markOfflineDevices } from '@/lib/mock/offline'
-import { MOCK_DEVICE_CODE, MOCK_DEVICE_ID, MOCK_DEVICE_TOKEN, mockDb } from '@/lib/mock/store'
+import {
+  MOCK_DEVICE_CODE,
+  MOCK_DEVICE_TOKEN,
+  mockDb,
+} from '@/lib/mock/store'
 import type { DeviceEvent, IngestResult } from '@/lib/mock/types'
 import {
   buildBackfillBatches,
   buildChaosBatch,
-  buildLabBatches,
   buildOutageQueue,
   createMachine,
   tick,
@@ -53,8 +56,6 @@ export interface SimulatorContextValue {
   backfill: (days: number) => Promise<void>
   runOutage: (minutes: number) => Promise<void>
   runChaos: () => Promise<void>
-  runLab: (count: number) => Promise<void>
-  autoLabel: (limit: number) => void
   resetData: () => void
 }
 
@@ -292,43 +293,6 @@ export function SimulatorProvider({ children }: { children: ReactNode }) {
     setBusy(null)
   }, [machine, send, sendAll])
 
-  const runLab = useCallback(
-    async (count: number) => {
-      setBusy('lab trials')
-      await new Promise((resolve) => setTimeout(resolve, 30))
-      const { batches } = buildLabBatches(machine(), count, Date.now())
-      batches.forEach((batch) => send(batch, 'lab'))
-      setBusy(null)
-    },
-    [machine, send],
-  )
-
-  const autoLabel = useCallback((limit: number) => {
-    mockDb.mutate((draft) => {
-      const pending = draft.transactions
-        .filter((txn) => txn.deviceId === MOCK_DEVICE_ID && !txn.labelledAt)
-        .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-        .slice(0, limit)
-
-      for (const txn of pending) {
-        const expected =
-          txn.validationResult === 'accepted'
-            ? 'accept'
-            : txn.rejectReason === 'non_pet'
-              ? 'reject_non_pet'
-              : txn.rejectReason === 'liquid_inside'
-                ? 'reject_liquid'
-                : 'reject_other'
-
-        txn.expectedOutcome = expected
-        txn.measuredMl = txn.dispensedMl ? Math.round((txn.dispensedMl + (Math.random() * 6 - 3)) * 10) / 10 : null
-        txn.labNote = 'Demo auto-label (simulator), not a measured trial'
-        txn.labelledBy = 'mock-admin-0001'
-        txn.labelledAt = new Date().toISOString()
-      }
-    })
-  }, [])
-
   const resetData = useCallback(() => {
     stop()
     setOutageSecondsLeft(null)
@@ -353,8 +317,6 @@ export function SimulatorProvider({ children }: { children: ReactNode }) {
       backfill,
       runOutage,
       runChaos,
-      runLab,
-      autoLabel,
       resetData,
     }),
     [
@@ -370,8 +332,6 @@ export function SimulatorProvider({ children }: { children: ReactNode }) {
       backfill,
       runOutage,
       runChaos,
-      runLab,
-      autoLabel,
       resetData,
     ],
   )

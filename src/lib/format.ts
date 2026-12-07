@@ -79,6 +79,27 @@ export const LABELS = {
     sensor_error: 'Sensor error',
   },
   severity: { info: 'Info', warning: 'Warning', critical: 'Critical' },
+  alertStatus: { open: 'Open', acknowledged: 'Acknowledged', resolved: 'Resolved' },
+  resolvedBy: {
+    maintenance_event: 'Maintenance event',
+    heartbeat: 'Heartbeat received',
+    level_recovered: 'Level recovered',
+    manual: 'Manual',
+  },
+  eventType: {
+    boot: 'Boot',
+    heartbeat: 'Heartbeat',
+    level_reading: 'Level reading',
+    bottle_validation: 'Bottle validation',
+    credit_cancelled: 'Credit cancelled',
+    temperature_selected: 'Temperature selected',
+    dispense_completed: 'Dispense completed',
+    dispense_error: 'Dispense error',
+    alert: 'Alert',
+    sms_result: 'SMS result',
+    maintenance: 'Maintenance',
+    sensor_error: 'Sensor error',
+  },
 } as const
 
 export function labelFor<T extends keyof typeof LABELS>(

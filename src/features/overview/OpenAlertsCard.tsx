@@ -1,56 +1,13 @@
-import {
-  Check,
-  CheckCheck,
-  Droplet,
-  Droplets,
-  Trash2,
-  TriangleAlert,
-  WifiOff,
-} from 'lucide-react'
-import type { ComponentType } from 'react'
+import { Check, CheckCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { formatDateTime, formatRelative } from '@/lib/time'
-import type { Alert, AlertType, SmsStatus } from '@/lib/mock/types'
+import type { Alert } from '@/lib/mock/types'
 
-const TYPE_LABEL: Record<AlertType, string> = {
-  jug_low: 'Water jug low',
-  jug_empty: 'Water jug empty',
-  bin_full: 'Collection bin full',
-  device_offline: 'Device offline',
-  sensor_error: 'Sensor error',
-}
-
-const TYPE_ICON: Record<AlertType, ComponentType<{ className?: string }>> = {
-  jug_low: Droplet,
-  jug_empty: Droplets,
-  bin_full: Trash2,
-  device_offline: WifiOff,
-  sensor_error: TriangleAlert,
-}
-
-const SMS_META: Record<
-  SmsStatus,
-  { tone: 'ok' | 'danger' | 'info' | 'neutral'; label: string; title?: string }
-> = {
-  sent: { tone: 'ok', label: 'SMS sent' },
-  failed: { tone: 'danger', label: 'SMS failed' },
-  pending: { tone: 'info', label: 'SMS pending' },
-  not_applicable: {
-    tone: 'neutral',
-    label: 'SMS N/A',
-    title: 'A machine that cannot be reached cannot send an SMS either.',
-  },
-}
-
-function severityCircle(severity: Alert['severity']): string {
-  if (severity === 'critical') return 'bg-danger-bg text-danger'
-  if (severity === 'warning') return 'bg-warn-bg text-warn'
-  return 'bg-info-bg text-info'
-}
+import { ALERT_TYPE_ICON, ALERT_TYPE_LABEL, SMS_META, severityCircle } from '@/features/alerts/alertMeta'
 
 export function OpenAlertsCard({
   alerts,
@@ -74,7 +31,7 @@ export function OpenAlertsCard({
       {alerts.length > 0 && (
         <ul className="flex flex-col divide-y divide-border">
           {alerts.map((alert) => {
-            const Icon = TYPE_ICON[alert.type]
+            const Icon = ALERT_TYPE_ICON[alert.type]
             const sms = SMS_META[alert.smsStatus]
             return (
               <li key={alert.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
@@ -87,7 +44,7 @@ export function OpenAlertsCard({
 
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] font-semibold text-strong">
-                    {TYPE_LABEL[alert.type]}
+                    {ALERT_TYPE_LABEL[alert.type]}
                   </p>
                   <p className="mt-0.5 line-clamp-2 text-caption text-muted">
                     {alert.message ?? 'Reported by the machine.'}

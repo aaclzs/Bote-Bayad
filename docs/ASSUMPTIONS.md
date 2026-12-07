@@ -22,7 +22,7 @@ requirement is deferred with the rest of v2.
 
 `DASHBOARD_SPEC.md` §3 places a device selector, phase filter and connection badge in the header.
 They need a device list and phase switching that the current scope does not use (one machine, phase
-edited from Devices).
+seeded by the database; the Devices editor was later removed).
 
 **Decision:** they are not in the top bar. The header shows the page title, the live clock and the
 Simulator link; the connection state is shown on the Overview status card and in the offline banner.
@@ -91,8 +91,9 @@ because their RLS policies require it; `lab_alert_trials` keeps `INSERT` for the
 `DASHBOARD_SPEC.md` §13 wants rotation through an admin-only Edge Function. Phase 1 has no Edge
 Functions, so the README documents rotation with a SQL snippet.
 
-**Decision:** the Edge Function (`rotate-device-token`) is built in Phase 7 together with the Devices
-page. The database shape already supports it (`device_credentials.rotated_at`).
+**Decision:** the Edge Function (`rotate-device-token`) was built in Phase 7 together with the
+Devices page. The Devices page was later removed; the function and `device_credentials.rotated_at`
+remain as unused backend code. See §62.
 
 ## 11. `ingest_events` is Phase 3
 
@@ -137,7 +138,8 @@ shown as "in the future", never as "just now", matching the clock-skew rule.
 ## 17. Sample device details
 
 `0005_seed.sql` creates `BB-001` named "Bote-Bayad prototype" at "PUP Parañaque" (the institution
-named in `AGENTS.md`). Name and location are editable from the Devices page.
+named in `AGENTS.md`). Name and location were editable from the Devices page before that page was
+removed; the stored values remain unchanged. See §62.
 
 ## 18. Node toolchain on this machine
 
@@ -175,7 +177,7 @@ once Supabase is connected.
 
 ## 22. Demo credentials and password policy
 
-Mock login is `admin@gmail.com` / `1234` (`.env.local`, overridable). The real policy (12+
+Mock login is `admin@gmail.com` / `1234` (`.env.local`, overridable). The real policy (8+
 characters) is enforced where new passwords are *set* — reset and change-password — not on the
 existing demo password, because it is a fixture, not a user-chosen secret.
 
@@ -217,9 +219,9 @@ requires `--no-verify-jwt` because device tokens are not Supabase JWTs.
 
 ## 28. Lab "auto-label" is a demo shortcut
 
-The simulator page can label recent transactions automatically so the Lab Testing page has data.
-Those labels are a convenience for demos, not measurements; each row is marked
-"Demo auto-label (simulator), not a measured trial" in `labNote`.
+The simulator page could label recent transactions automatically so the Lab Testing page had data.
+Those labels were a convenience for demos, not measurements. The control and the Lab Testing page
+were later removed; existing labels in stored data are untouched. See §62.
 
 ## 29. CLI simulator runner
 
@@ -296,6 +298,244 @@ future settings and documentation, not broken pages.
 
 Cards use 20 px padding, grids 20 px gaps, the activity chart is 220 px tall, and no card has a fixed
 height. Cards in a row stretch to a shared height, with content-sized rows above and below.
+
+---
+
+# Phase 5 and 6 decisions
+
+## 40. Mock pagination is still paginated
+
+`DASHBOARD_SPEC.md` §5 asks for server-side pagination. Mock mode has no server, so
+`src/features/transactions/api.ts` and `src/features/alerts/api.ts` filter and paginate the
+in-memory snapshot before returning rows. The page never renders more than the selected page size,
+and the footer reports the full filtered count. The same UI can call Supabase with `range()` later.
+
+## 41. Alert tab and counter semantics
+
+The Alerts page has three display statuses: **Open** (neither acknowledged nor resolved),
+**Acknowledged** (acknowledged but unresolved) and **Resolved**. The **Open** tab lists only
+unacknowledged, unresolved alerts (the actionable queue), while the **Open alerts** summary card
+counts all unresolved alerts, including acknowledged ones. This keeps `TC44` and `TC46` both true:
+acknowledging removes an alert from the actionable tab but does not change the unresolved count
+until it resolves.
+
+## 42. SMS sent rate
+
+SMS sent rate is `sent ÷ (sent + failed)` over the selected range. Pending results have no outcome
+yet and not-applicable alerts (device offline) cannot send an SMS, so both are excluded from the
+denominator. The counts of sent, failed and pending are always shown next to the rate.
+
+## 43. Date presets
+
+- **Today**: 00:00 Asia/Manila to now.
+- **7 days**: today plus the previous six calendar days, starting at 00:00 Asia/Manila.
+- **30 days**: 30 calendar days, starting at 00:00 Asia/Manila.
+- **24 hours** (System Health only): a rolling 24-hour window.
+- **Custom**: inclusive local days, 00:00 on the first day to 23:59:59.999 on the last day.
+
+The selected range and phase are stored in the URL, so a filtered view can be reopened or shared.
+
+## 44. Analytics bucketing
+
+- Daily buckets are Asia/Manila calendar days and include empty days so the line/bar series keeps a
+  continuous axis.
+- The accepted/rejected chart can switch between daily and hourly. Hourly buckets are real
+  consecutive hours across the selected range, not hour-of-day totals; the peak-hours chart is the
+  separate 0–23 distribution.
+- Latency uses day buckets for ranges longer than two days and hour buckets for shorter ranges.
+  Buckets with no measured latency are `null`, so the chart leaves a gap instead of drawing a zero.
+- Confidence bins are 0.0–0.1 … 0.9–1.0. A confidence of exactly 1.0 falls into the last bin.
+
+## 45. Heartbeat timeline resolution
+
+One mark per expected `heartbeat_s` interval is drawn when it fits. For long ranges the timeline is
+aggregated to at most 1,440 marks and the caption states the effective resolution (for example
+"Each mark covers about 7 m"). Received marks are blue, missing marks are red, and outage bands are
+drawn behind the strip. The exact outage start/end timestamps remain in the outage table.
+
+## 46. Uptime window and nulls
+
+Uptime follows `device_uptime()`: every gap longer than `offline_after_s` is downtime and a range
+with no heartbeat returns `—` for both uptime and downtime rather than 0 % or 100 %. Machine uptime
+uses `occurred_at` and clamps the window start to the first heartbeat, so the period before the
+machine first booted is not charged as downtime. Connectivity uses `received_at` over the full
+window. A one-time backfill therefore appears as connectivity downtime for the period before the
+dashboard received it, which is the intended interpretation of the metric. The outage list still
+uses the full range as sentinels, matching `outages()`.
+
+## 47. CSV columns for the new pages
+
+Transaction exports include the table columns plus UTC and Asia/Manila timestamps, completed time,
+lab ground truth and lab note. Alert exports include acknowledgment and resolution details, SMS
+times, alert UID and the JSON details. Exporting writes an `export` entry to `audit_log` with the
+dataset, range and row count. The mock audit actor is the signed-in mock admin.
+
+## 48. Incomplete and clock-skew display
+
+A transaction with stored `final_status = 'in_progress'` older than ten minutes is displayed as
+**Incomplete**; the stored row is never mutated. A row whose `started_at` or `completed_at` is more
+than five minutes ahead of the browser clock shows a **Clock skew** warning instead of a relative
+time. Ingest already clamps events more than five minutes in the future, so this is a defensive UI
+check for older or imported data.
+
+## 49. Empty states on the new pages
+
+The Phase 4 choice of rendering nothing for empty cards (§32) is replaced on Phases 5–6 by the
+explicit empty state in `DESIGN_SYSTEM.md` §7.8 and `AGENTS.md` rule 8: "No data yet" or
+"No data for this range", with a one-line explanation. The data itself is never invented or shown
+as zero when it is missing.
+
+## 50. Chart colour tokens
+
+Semantic chart colours live in `src/styles/tokens.css` as `--chart-*` variables and are referenced
+through `src/lib/chart.ts`. This keeps raw hex values out of components and leaves the Recharts
+palette consistent across Analytics and System Health.
+
+## 51. Error boundary
+
+`src/app/ErrorBoundary.tsx` wraps the routed content inside the app shell. A render error shows a
+card with the message and a **Try again** button; the shell, navigation and session remain usable.
+Mock queries have no network error path, so a query-level error state is not reachable in this mode.
+
+## 52. Mock event retention and the timeline
+
+The mock store keeps the newest 1,500 raw events (§24). After seven days of backfill, the oldest
+transactions no longer have their raw events, so their drawer timeline can be empty even though the
+transaction row exists. This is a demo-storage limit only; the Supabase `events` table is
+append-only and keeps the full timeline. Recent transactions always have a complete timeline.
+
+---
+
+# Phase 7 and 8 decisions
+
+## 53. Maintenance summary definitions
+
+The maintenance cards are derived, not stored:
+
+- **Average bin interval**: mean time between consecutive `bin_emptied` events; `—` with fewer than
+  two events.
+- **Bottles per cycle**: mean `bin_bottle_count` recorded immediately before a `bin_emptied` event,
+  with its own n.
+- **Transactions per jug**: completed transactions ÷ `jug_replaced` events; `—` when there are no
+  jug replacements.
+
+The timeline is read-only. The only editable field is the note, saved through
+`add_maintenance_note` in Supabase and the equivalent mock action, and audited as
+`maintenance_note`.
+
+## 54. Lab metrics ratios
+
+`buildLabMetrics` mirrors `public.lab_metrics()` and returns rates as fractions (`0.85`), not
+percentages. The UI and CSV format them as percentages. A zero denominator returns `null` and
+renders `—`, never `0%`. Only rows with `expected_outcome` and a derivable actual outcome count as
+labelled. The label queue shows at most 20 recent unlabelled transactions in the selected range and
+phase; labelling is a `label_transaction` RPC (mock action) and writes `txn_label` to the audit log.
+
+## 55. Alert trial log
+
+`lab_alert_trials` is inserted directly by admins, as specified in `DATABASE_AND_API.md` §2. No
+audit entry is written for these small manual trial notes; the audit list in the spec does not
+include them. The summary rates treat a missing `sms_received` as not received, matching the SQL
+`avg(case when sms_received then 1.0 else 0 end)`.
+
+## 56. Export page
+
+Each of the seven datasets has its own range and phase controls, as the test plan requires. The
+phase control is disabled for datasets that have no phase column. Mock exports process rows in
+chunks of 1,000 and yield to the browser so the progress bar updates; Cancel stops before any file
+is created. The real implementation must fetch 1,000-row pages from Supabase in the same loop.
+
+The lab metrics summary exports percentages (the internal ratios × 100) and includes `n` and the
+formula for every row. Every successful export writes an `export` audit entry with dataset, range
+and row count.
+
+## 57. Device token rotation in mock mode
+
+The browser cannot store a plaintext token safely and the simulator needs a token to keep working.
+Mock rotation therefore:
+
+- generates a new `bb_dev_…` token;
+- computes its SHA-256 hash and stores only `{tokenHash, rotatedAt}` in the mock snapshot;
+- keeps the plaintext only in module memory so the running simulator continues to ingest;
+- shows the token once in a modal and never persists it.
+
+Reloading the browser resets the mock ingest token to the built-in simulator token; this is a demo
+shortcut, not the security model. In Supabase mode the admin-only `rotate-device-token` Edge
+Function writes only the hash, and the old token stops working immediately.
+
+## 58. Device and settings RPCs
+
+`0007_admin_device_rpcs.sql` adds `update_app_settings` and `update_device`, both `security definer`
+with an admin check, validation and an audit entry. The mock actions implement the same validation
+and audit shape. `offline_after_s` must be at least twice `heartbeat_s`; machine-owned timers and
+thresholds remain read-only.
+
+## 59. Tests and verification
+
+Phase 8 adds Vitest (`npm test`) with 45 tests for CSV, Manila windows, status derivation, ingest,
+analytics, maintenance and account sessions. `docs/VERIFICATION.md` is the runbook for RLS and
+ingest checks against a hosted project. `docs/METRIC_SPOT_CHECKS.md` contains the SQL for every
+chart and for the KPI, uptime and maintenance checks. No hosted database existed in this
+environment, so the RLS and deployed-function checks are documented rather than executed.
+
+## 60. Deployment
+
+`vercel.json`, `netlify.toml` and `public/_redirects` contain the SPA fallback for the three hosts
+named in `AGENTS.md`. No deployment was performed from this workstation because no hosting or
+Supabase credentials were supplied. The build output is a static `dist/` folder.
+
+---
+
+# Admin revision: navigation and account
+
+## 61. Sidebar categories
+
+The sidebar is grouped into **Main** (Overview), **Management** (Transactions, Alerts,
+Maintenance), **Insights** (Analytics, System Health, Export) and **System** (Settings, Help).
+Category labels are uppercase, muted and hidden in the 72 px icon rail; thin dividers separate the
+groups. The existing responsive collapse (248 px at xl, 72 px below xl) and active state are
+unchanged. No notification badges existed in the original navigation, so none were removed.
+
+## 62. Devices and Lab Testing removed
+
+The Devices and Lab Testing pages, routes, navigation entries, components, simulator buttons and
+lab metrics export dataset were removed. No simulated or stored records were deleted. The following
+remain unused so they can be kept or removed deliberately:
+
+- **Database objects**: `device_credentials`, `lab_alert_trials`, the lab columns on
+  `transactions` (`expected_outcome`, `measured_ml`, `lab_note`, `labelled_by`, `labelled_at`),
+  `public.lab_metrics()`, the `0007` settings/device RPCs and `rotate-device-token` Edge Function.
+- **Mock data**: `deviceCredentials`, `labAlertTrials` and the lab columns on mock transactions stay
+  in the persisted snapshot; the mock event log still records the same raw event types.
+- **Audit actions**: `token_rotate`, `settings_update`, `device_update` and `txn_label` remain in the
+  type union because backend functions can still write them; no dashboard page triggers them now.
+- **Device/app settings**: `app_settings.offline_after_s` and `heartbeat_s` are still used by the
+  offline detector and simulator; only the editor was removed with Devices.
+
+`docs/METRIC_SPOT_CHECKS.md` no longer presents lab metrics as a dashboard feature. The SQL
+objects themselves were not dropped.
+
+## 63. Account activity and profile picture tracking
+
+Mock mode now records:
+
+- `lastLoginAt` and `passwordChangedAt` in `bb.auth.credentials.v1` and the current session;
+- up to 10 active sessions in `bb.auth.sessions.v1`, each with a session id, device label, created
+  time and last activity; sessions older than the 30-minute inactivity window are pruned;
+- the current session is stored under a per-tab `localStorage` key whose tab id lives in
+  `sessionStorage`, so two tabs can hold different sessions and refresh keeps each tab signed in;
+- the current session is marked and **Sign out other sessions** removes the others, which signs
+  those tabs out with an "expired" notice;
+- the profile photo as a data URL in `bb.auth.credentials.v1` and the session, limited to PNG/JPG/
+  WebP and 512 KB; the upload opens a circular crop dialog with drag and zoom, exports a square
+  512 px WebP (or a smaller square if the browser cannot encode WebP under the limit), and is only
+  written after Save; only the current browser receives it.
+
+Migration `0008_account_activity.sql` adds nullable `profiles.last_login_at` and
+`profiles.password_changed_at` plus `record_login()` and `record_password_change()` for the future
+Supabase auth path. Supabase Auth itself owns active sessions (`auth.sessions`); no duplicate
+session table was added. The account page currently uses the mock store because the whole dashboard
+runs in `VITE_DATA_MODE=mock`.
 
 
 

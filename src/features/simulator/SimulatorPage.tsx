@@ -1,4 +1,4 @@
-import { CircleAlert, Database, FlaskConical, Play, RotateCcw, Shuffle, Square, Timer, Zap } from 'lucide-react'
+import { CircleAlert, Database, Play, RotateCcw, Shuffle, Square, Timer, Zap } from 'lucide-react'
 import { useState } from 'react'
 
 import { Badge } from '@/components/ui/Badge'
@@ -44,8 +44,6 @@ export function SimulatorPage() {
     backfill,
     runOutage,
     runChaos,
-    runLab,
-    autoLabel,
     resetData,
   } = useSimulator()
 
@@ -136,19 +134,6 @@ export function SimulatorPage() {
           </Button>
 
           <Button
-            variant="secondary"
-            leadingIcon={<FlaskConical className="h-4 w-4" />}
-            disabled={disabled}
-            onClick={() => void runLab(24)}
-          >
-            Lab trials (24)
-          </Button>
-
-          <Button variant="ghost" disabled={disabled} onClick={() => autoLabel(24)}>
-            Auto-label recent trials
-          </Button>
-
-          <Button
             variant="danger"
             leadingIcon={<RotateCcw className="h-4 w-4" />}
             disabled={disabled}
@@ -225,7 +210,7 @@ export function SimulatorPage() {
       <Card title="What each mode does" description="DATABASE_AND_API.md §10">
         <dl className="grid grid-cols-1 gap-4 text-caption xl:grid-cols-2">
           {[
-            ['live', 'Heartbeat every 10 s (mock), a bottle every 7–14 s, ~70 % accepted, level drift, alerts and SMS results that arrive later.'],
+            ['live', 'Heartbeat every 30 s, a bottle every 7–14 s (mock speed), ~70 % accepted, level drift, alerts and SMS results that arrive later.'],
             ['backfill', 'Historical data with a daily rhythm and peaks around 10:00–11:00 and 12:00–13:00 Asia/Manila, sent in batches of 100 with old occurred_at.'],
             ['outage', 'Stops sending, queues events locally, then flushes them late. The offline detector raises a device_offline alert while the feed is down.'],
             ['chaos', 'Wrong token (401), duplicates, shuffled order, a level above 100 % (clamped), a rejected validation without a reason, and a future-dated event.'],

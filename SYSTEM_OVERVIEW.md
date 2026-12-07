@@ -7,6 +7,17 @@
 - **Sources read:** `package.json`, `package-lock.json`, `.env.example`, `index.html`, `vite.config.ts`, `tailwind.config.ts`, `postcss.config.js`, `tsconfig*.json`, `README.md`, `AGENTS.md`, `DASHBOARD_SPEC.md`, `DATABASE_AND_API.md`, `DESIGN_SYSTEM.md`, `docs/ASSUMPTIONS.md`, every file under `src/`, `supabase/migrations/*.sql`, `supabase/functions/ingest/index.ts`, `.gitignore`, `build.log`, `dev.log`, `test-cases/*.csv`.
 - **Test-plan inputs:** §12 supplies material for template sections 1.1, 1.2.1, 1.2.2, 1.3, 1.4.1, 1.4.2, 2, 3.1, 3.2, 4.1, 4.2, 5, 6.1, 6.2 and 7.1–7.3, plus an abstract, introduction and application overview.
 
+> **Status note (29 November 2026).** Phases 5–8 are implemented: `/transactions`, `/alerts`,
+> `/analytics`, `/health`, `/maintenance` and `/export` have real pages, URL-persisted filters, CSV
+> export, audited admin actions and the charts described in `DASHBOARD_SPEC.md` §§5–10. A later
+> revision removed the `/devices` and `/lab-testing` pages from navigation and routing; their
+> database tables, columns, mock data and backend functions were retained untouched. The account
+> page now includes profile-photo upload and account-activity/session tracking. Unit tests,
+> deployment configuration and the verification runbook are present. See `README.md` §8 for the
+> page guide, `docs/METRIC_SPOT_CHECKS.md` for the SQL behind every chart and
+> `docs/VERIFICATION.md` for the RLS/ingest checks. The completion tables below describe the
+> 11 November snapshot and are kept for history.
+
 > **Scope of this document.** It describes the administrator web dashboard and everything it depends on: the React front end, the Supabase database schema and security rules, the authentication layer, the realtime layer, the device ingest endpoint, and the deployment story. It does **not** describe the machine, its firmware, the detection model, or any data generator; where data arrives from the machine, only the received data, its storage and its display are described.
 
 ---
@@ -192,7 +203,7 @@ There is no `rotate-device-token` Edge Function in the repository, although `DAS
 | Role check (client) | `AuthProvider.isAdmin = session.role === 'admin' && session.isActive`; `RequireAuth` redirects signed-out users to `/login` and renders an "Access denied" page when the session is not an active admin |
 | Role check (server) | `public.is_admin()` reads `profiles` for `auth.uid()` with `role='admin' and is_active`; used by every RLS policy and every `security definer` RPC |
 | Password hashing (mock) | FNV-1a over the string `bb-mock::<password>`, rendered as 8 hex characters (`src/features/auth/authStore.ts`) |
-| Password policy | Minimum 12 characters, enforced in the change-password and reset-password forms and in `AuthProvider.changePassword`; recommended as a Supabase project setting |
+| Password policy | Minimum 8 characters, enforced in the change-password and reset-password forms and in `AuthProvider.changePassword`; recommended as a Supabase project setting |
 | Recovery | Mock: a 24-hex-character recovery token stored in `localStorage` under `bb.auth.recovery.v1`, valid 30 minutes. Production: Supabase email recovery (not implemented) |
 | Protected routes | Everything under `/` (the whole `AppShell`) is wrapped in `RequireAuth`; `/login`, `/forgot-password`, `/reset-password` are wrapped in `RedirectIfSignedIn` |
 | Inactivity message | Sign-out reason `inactivity` is stored under `bb.auth.signed-out-reason.v1` and shown once on the login page |
@@ -895,7 +906,7 @@ What it shows / does:
 - Reads `?token=` from the URL.
 - If the token is missing (mock mode), shows a red "No recovery token in this link" panel with a "Request a new link" button.
 - Otherwise: explanation text, "New password" and "Confirm new password" fields, and an "Update password" button.
-- Validation: at least 12 characters, both values equal, token valid and not expired (30 min). Invalid/expired token → "This recovery link is invalid or has expired. Request a new one."
+- Validation: at least 8 characters, both values equal, token valid and not expired (30 min). Invalid/expired token → "This recovery link is invalid or has expired. Request a new one."
 - On success: stores the new password hash, clears any session, navigates to `/login?reset=1`.
 - "Back to sign in" link.
 
@@ -1140,10 +1151,11 @@ What it shows:
 
 | Card | Contents |
 |---|---|
-**Profile** | Name (`session.fullName`), Email (`session.email`), Role badge "Administrator" with a shield icon |
-**Change password** | Current password, New password (hint "At least 12 characters."), Confirm new password (hosts the error message); "Update password" button with spinner; success panel "Password updated." with a tick |
+**Profile** | Circular avatar with camera upload and a crop dialog (drag to reposition, zoom slider, Cancel/Save, square 1:1 output), editable first and last name, email and role badge "Administrator" with a shield icon |
+**Account activity** | Last login, password last changed, current and other active sessions, and Sign out other sessions |
+**Change password** | Current password, New password (hint "At least 8 characters."), Confirm new password; "Update password" button with spinner; success panel "Password updated." with a tick |
 
-Actions: submit the change-password form. Validation: minimum 12 characters; new values must match; the current password must be correct (`changePassword` re-verifies it). Success clears all three fields and shows the confirmation for the remainder of the page visit.
+Actions: save the cropped photo, save the name, change the password and sign out other sessions. Every save writes to the browser-local credential store and shows a success or error message. Validation: minimum 8 characters; new values must match; the current password must be correct (`changePassword` re-verifies it). Profile name, photo and password survive reload and re-login.
 
 States: idle, validation error, wrong current password, pending, success. No realtime, no loading state (the session is already in memory).
 
@@ -1209,13 +1221,13 @@ Each feature lists how it works, the pages and tables it touches, and its docume
 
 ### 6.5 Password recovery
 
-**How it works.** `/forgot-password` validates the email and always shows the same generic confirmation. In mock mode, if the email matches, a 24-hex-character token is generated locally and stored with a 30-minute expiry, and a direct link to the reset form is rendered (standing in for the email). `/reset-password` validates the new password (≥ 12 characters, confirmation match), consumes the token, writes the new hash, clears sessions and redirects to `/login?reset=1`.
+**How it works.** `/forgot-password` validates the email and always shows the same generic confirmation. In mock mode, if the email matches, a 24-hex-character token is generated locally and stored with a 30-minute expiry, and a direct link to the reset form is rendered (standing in for the email). `/reset-password` validates the new password (≥ 8 characters, confirmation match), consumes the token, writes the new hash, clears sessions and redirects to `/login?reset=1`.
 
 **Pages:** `/forgot-password`, `/reset-password`, `/login`. **Status:** Partial (no email delivery).
 
 ### 6.6 Change password
 
-**How it works.** `/account` re-verifies the current password through `verifyPassword`, enforces 12+ characters and matching confirmation, then `setPassword()` rewrites the stored hash (and bumps `CREDENTIALS_VERSION`, which re-seeds defaults when the version changes). Success shows an inline confirmation.
+**How it works.** `/account` re-verifies the current password through `verifyPassword`, enforces 8+ characters and matching confirmation, then `setPassword()` rewrites the stored hash and password-changed time. Success shows an inline confirmation.
 
 **Pages:** `/account`. **Status:** Partial (browser-local; no Supabase `updateUser`).
 
@@ -1572,7 +1584,7 @@ npm run preview      # serve the production build locally
 1. Create a project at the Supabase dashboard.
 2. In **Database → Extensions**, enable `pg_cron`.
 3. In the **SQL Editor**, run in order: `0001_schema.sql`, `0002_rls.sql`, `0003_functions.sql`, `0004_cron.sql`, `0005_seed.sql`, `0006_ingest_events.sql`.
-4. In **Authentication → Sign In / Providers → Email**, disable "Enable sign ups", set the minimum password length to 12, keep email confirmation for recovery.
+4. In **Authentication → Sign In / Providers → Email**, disable "Enable sign ups", set the minimum password length to 8, keep email confirmation for recovery.
 5. Put `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` and set `VITE_DATA_MODE=supabase`.
 
 > `0002_rls.sql` currently fails to parse (§10.1), so steps 3 and everything downstream cannot complete as written.
@@ -2290,7 +2302,7 @@ Expected-results sheet | Independent SQL outputs for every metric | Accuracy com
 | Resource | Detail |
 |---|---|
 Supabase Postgres | Schema, RLS, RPC and reporting functions
-Supabase Auth | Email + password, sign-up disabled, minimum password length 12
+Supabase Auth | Email + password, sign-up disabled, minimum password length 8
 Supabase Realtime | Publication on four tables; message limits apply on the free tier
 Supabase Edge Functions | `ingest`, deployed with JWT verification disabled
 `pg_cron` | One job per minute (`mark-offline-devices`)
@@ -2348,7 +2360,7 @@ Constraint to state in the plan: because there is a single application role, the
      ┌─────────────────────────────────────────────────────────────────────┐
      │ SUPABASE PROJECT (test / staging)  —  one project per cycle        │
      │                                                                     │
-     │  Auth          email + password, sign-up disabled, min length 12    │
+     │  Auth          email + password, sign-up disabled, min length 8     │
      │  PostgREST     public schema, RLS is_admin() on 14 tables           │
      │  RPC           4 admin functions + 11 reporting functions           │
      │  Realtime      devices, device_state, alerts, transactions          │

@@ -5,15 +5,7 @@ import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/Badge'
 
 import { useAuth } from './AuthProvider'
-
-function initials(name: string, email: string): string {
-  const source = name.trim() || email
-  const words = source.split(/\s+/).filter(Boolean)
-  if (words.length >= 2) {
-    return (words[0][0] + words[words.length - 1][0]).toUpperCase()
-  }
-  return source.slice(0, 2).toUpperCase()
-}
+import { initials } from './initials'
 
 export function AccountMenu() {
   const { session, signOut } = useAuth()
@@ -52,9 +44,13 @@ export function AccountMenu() {
       >
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-blue-100 to-blue-200 text-[13px] font-semibold text-blue-700 ring-2 ring-white"
+          className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-100 to-blue-200 text-[13px] font-semibold text-blue-700 ring-2 ring-white"
         >
-          {initials(session.fullName, session.email)}
+          {session.avatarUrl ? (
+            <img src={session.avatarUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            initials(session.fullName, session.email)
+          )}
         </span>
         <ChevronDown
           aria-hidden="true"

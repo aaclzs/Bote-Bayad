@@ -7,7 +7,14 @@ import { AccountMenu } from '@/features/auth/AccountMenu'
 import { formatClockLine } from '@/lib/time'
 import { useNow } from '@/lib/useNow'
 
-import { FOOTER_NAV_ITEMS, NAV_ITEMS, type NavItem } from './nav'
+import { ErrorBoundary } from './ErrorBoundary'
+import {
+  ALL_NAV_ITEMS,
+  FOOTER_NAV_GROUPS,
+  NAV_GROUPS,
+  type NavGroup,
+  type NavItem,
+} from './nav'
 
 function NavEntry({ item }: { item: NavItem }) {
   const Icon = item.icon
@@ -19,7 +26,7 @@ function NavEntry({ item }: { item: NavItem }) {
         title={item.label}
         className={({ isActive }) =>
           clsx(
-            'nav-item-compact group relative flex items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors duration-150 focus-ring',
+            'nav-item-compact group relative flex items-center gap-3 rounded-btn px-3 text-[13px] font-medium transition-colors duration-150 focus-ring',
             isActive ? 'bg-blue-50 text-blue-600' : 'text-muted hover:bg-surface-soft hover:text-ink',
           )
         }
@@ -42,6 +49,28 @@ function NavEntry({ item }: { item: NavItem }) {
   )
 }
 
+function NavGroups({ groups }: { groups: NavGroup[] }) {
+  return (
+    <ul className="flex flex-col">
+      {groups.map((group, index) => (
+        <li
+          key={group.id}
+          className={index > 0 ? 'mt-1.5 border-t border-border pt-1.5' : undefined}
+        >
+          <p className="hidden px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-subtle xl:block">
+            {group.label}
+          </p>
+          <ul className="nav-list-compact flex flex-col" aria-label={group.label}>
+            {group.items.map((item) => (
+              <NavEntry key={item.to} item={item} />
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Sidebar() {
   return (
     <aside className="sticky top-0 hidden h-screen w-[72px] shrink-0 flex-col overflow-hidden border-r border-border bg-surface-glass backdrop-blur-[14px] lg:flex xl:w-[248px]">
@@ -54,20 +83,12 @@ function Sidebar() {
         </span>
       </div>
 
-      <nav aria-label="Main" className="flex-1 px-3 py-3">
-        <ul className="nav-list-compact flex flex-col">
-          {NAV_ITEMS.map((item) => (
-            <NavEntry key={item.to} item={item} />
-          ))}
-        </ul>
+      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
+        <NavGroups groups={NAV_GROUPS} />
       </nav>
 
-      <nav aria-label="Support" className="mt-auto shrink-0 border-t border-border px-3 pb-3 pt-4">
-        <ul className="nav-list-compact flex flex-col">
-          {FOOTER_NAV_ITEMS.map((item) => (
-            <NavEntry key={item.to} item={item} />
-          ))}
-        </ul>
+      <nav aria-label="Support" className="mt-auto shrink-0 border-t border-border px-3 pb-2.5 pt-1.5">
+        <NavGroups groups={FOOTER_NAV_GROUPS} />
       </nav>
     </aside>
   )
@@ -92,9 +113,9 @@ export function AppShell() {
   const now = useNow(1_000)
 
   const active =
-    [...NAV_ITEMS, ...FOOTER_NAV_ITEMS].find((item) =>
+    ALL_NAV_ITEMS.find((item) =>
       item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to),
-    ) ?? NAV_ITEMS[0]
+    ) ?? ALL_NAV_ITEMS[0]
 
   const isSimulator = location.pathname.startsWith('/_simulator')
   const isAccount = location.pathname.startsWith('/account')
@@ -122,7 +143,9 @@ export function AppShell() {
           </header>
 
           <main className="mx-auto w-full max-w-[1440px] flex-1 px-6 py-6 xl:px-8">
-            <Outlet />
+            <ErrorBoundary key={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </main>
         </div>
       </div>

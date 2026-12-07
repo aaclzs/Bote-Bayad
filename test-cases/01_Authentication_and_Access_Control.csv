@@ -57,10 +57,10 @@
 "TC16","Checking that an expired or already-used reset token is rejected","1. Open /reset-password with an expired token, then with a token that was already used.
 2. Enter a new password twice and submit.","The page reports that the recovery link is invalid or has expired and asks for a new one. The password is not changed.","Pending","Generate one valid and one expired token for the test."
 "TC17","Checking the minimum password length on reset","1. Open a valid reset link.
-2. Enter an 11-character password in both fields and submit.
-3. Retry with a 12-character password.","The 11-character password is rejected with Use at least 12 characters. The 12-character password is accepted and the user is sent to /login?reset=1.","Pending","Also confirm a mismatch between the two fields is rejected."
+2. Enter a 7-character password in both fields and submit.
+3. Retry with an 8-character password.","The 7-character password is rejected with Use at least 8 characters. The 8-character password is accepted and the user is sent to /login?reset=1.","Pending","Also confirm a mismatch between the two fields is rejected."
 "5. Account Menu","","","","",""
 "TC18","Checking the account menu contents and keyboard behaviour","1. Sign in and click the avatar in the top bar.
 2. Press Esc, then reopen the menu using the keyboard.","The menu shows AC Sabangan, admin@gmail.com, the Admin badge, My Account and Logout. It opens on click and on Enter or Space, closes with Esc and on outside click, and the chevron rotates while open.","Pass","Verified in mock mode. Check the focus ring on each menu item."
 "TC19","Checking the My Account page","1. Open the account menu and choose My Account.
-2. Review the profile card and the change password form.","The page shows the admin name, email and Administrator role. The change password form requires the current password and a new password of at least 12 characters.","Pass","Submitting a password change is Pending until Supabase Auth is connected."
+2. Review the profile card and the change password form.","The page shows the admin name, email and Administrator role. The change password form requires the current password and a new password of at least 8 characters.","Pass","Password changes are saved in mock mode and persist across reload and re-login."

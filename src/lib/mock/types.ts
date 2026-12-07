@@ -192,7 +192,14 @@ export interface AuditEntry {
   id: number
   at: string
   actor: string | null
-  action: 'alert_ack' | 'txn_label' | 'token_rotate' | 'settings_update' | 'export' | 'device_update'
+  action:
+    | 'alert_ack'
+    | 'txn_label'
+    | 'token_rotate'
+    | 'settings_update'
+    | 'export'
+    | 'device_update'
+    | 'maintenance_note'
   target: string | null
   meta: Record<string, unknown> | null
 }
@@ -202,10 +209,16 @@ export interface AppSettings {
   heartbeat_s: number
 }
 
+export interface DeviceCredentials {
+  tokenHash: string
+  rotatedAt: string | null
+}
+
 export interface MockDb {
   version: number
   devices: Device[]
   deviceStates: Record<string, DeviceState>
+  deviceCredentials: DeviceCredentials | null
   transactions: Transaction[]
   alerts: Alert[]
   events: RawEvent[]

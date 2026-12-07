@@ -1,11 +1,12 @@
 import { CircleAlert, Lock } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { useToast } from '@/components/ui/ToastProvider'
 import { env, isMockMode, supabaseConfigIssues } from '@/lib/env'
 
 import { useAuth } from './AuthProvider'
@@ -18,8 +19,8 @@ const credentialsSchema = z.object({
 
 export function LoginPage() {
   const { signIn } = useAuth()
+  const toast = useToast()
   const navigate = useNavigate()
-  const location = useLocation()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -34,10 +35,11 @@ export function LoginPage() {
     if (reason === 'inactivity') {
       return `You were signed out after ${env.inactivityTimeoutMin} minutes of inactivity.`
     }
+    if (reason === 'expired') {
+      return 'You were signed out from another active session.'
+    }
     return null
   })
-
-  const from = (location.state as { from?: string } | null)?.from ?? '/'
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -64,7 +66,8 @@ export function LoginPage() {
       return
     }
     clearSignOutReason()
-    navigate(from, { replace: true })
+    toast.success('Signed in successfully.')
+    navigate('/', { replace: true })
   }
 
   return (
