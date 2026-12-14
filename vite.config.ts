@@ -3,9 +3,6 @@ import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
-const isGitHubPages = process.env.GITHUB_PAGES === 'true'
-const base = isGitHubPages ? '/Bote-Bayad/' : '/'
-
 function ghPagesRouterBasename(): Plugin {
   return {
     name: 'gh-pages-router-basename',
@@ -23,8 +20,8 @@ function ghPagesRouterBasename(): Plugin {
 }
 
 export default defineConfig({
-  base,
-  plugins: [react(), ...(isGitHubPages ? [ghPagesRouterBasename()] : [])],
+  base: '/Bote-Bayad/',
+  plugins: [react(), ghPagesRouterBasename()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
