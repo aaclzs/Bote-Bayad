@@ -101,8 +101,8 @@ export function ExportCard({
   }
 
   return (
-    <Card title={dataset.title} description={dataset.description} className="h-full">
-      <div className="flex flex-col gap-3">
+    <Card title={dataset.title} description={dataset.description} fill className="h-full flex flex-col">
+      <div className="flex flex-1 flex-col gap-3">
         <Select
           label="Range"
           value={preset}
@@ -157,7 +157,7 @@ export function ExportCard({
         ) : (
           <Button
             variant="secondary"
-            className="w-full"
+            className="mt-auto w-full"
             leadingIcon={<Download className="h-4 w-4" />}
             onClick={() => void run()}
           >
