@@ -946,22 +946,27 @@ SELECT ROUND(AVG(bottle_count_before), 1) AS avg_bottles,
 
 ### 7.1 Test Plan
 
-Test material: (1) 11 manual CSV files in `test-cases/` — cover sheet plus 98 cases TC1–TC98 with columns `ID`, `Test Case Description`, `Test Case Procedure & Test Data`, `Expected Output`, `Result`, `Note`; (2) 9 Vitest files / 45 automated tests; (3) `docs/VERIFICATION.md` RLS/ingest runbook (hosted checks documented, not executed); (4) `docs/METRIC_SPOT_CHECKS.md` independent SQL per chart. `SYSTEM_OVERVIEW.md` §12 contains a full written test plan (objectives O1–O18, suspension S1–S11, exit X1–X15); its "no automated tests" claims are stale. No CI pipeline exists.
+Test material: (1) 11 manual CSV files in `test-cases/` — cover sheet plus 98 cases TC1–TC98 with columns `ID`, `Test Case Description`, `Test Case Procedure & Test Data`, `Expected Output`, `Result`, `Note`; the `Result` column currently holds **19 `Pass` and 79 `Pending`** (no `Fail`), and `Tested by` / `Test Date` are blank; (2) 9 Vitest files / 45 automated tests; (3) `docs/VERIFICATION.md` RLS/ingest runbook (hosted checks documented, not executed); (4) `docs/METRIC_SPOT_CHECKS.md` independent SQL per chart. `SYSTEM_OVERVIEW.md` §12 contains a full written test plan (objectives O1–O18, suspension S1–S11, exit X1–X15); its "no automated tests" claims are stale. No CI pipeline exists.
 
 ### 7.2 Test Cases
 
-| Module file | Cases | TC IDs | Sub-features |
-|---|---|---|---|
-| `01_Authentication_and_Access_Control.csv` | 19 | TC1–TC19 | Login, session, access control/RLS, recovery, account menu |
-| `02_Dashboard_Overview.csv` | 15 | TC20–TC34 | Status, levels, KPIs, activity/lists, offline |
-| `03_Transactions.csv` | 7 | TC35–TC41 | Pagination/columns/filters, drawer timeline, CSV, Incomplete/clock skew |
-| `04_Alerts_and_Notifications.csv` | 8 | TC42–TC49 | Log/SMS N/A, acknowledge/audit, late SMS, duplicate alerts |
-| `05_Analytics.csv` | 7 | TC50–TC56 | Trend/reasons/temperature/peak/water; latency; confidence |
-| `06_System_Health.csv` | 8 | TC57–TC64 | Uptime/outages; latency/timeline/signal; errors/SMS |
-| `07_Maintenance_and_Devices.csv` | 8 | TC65–TC72 | Maintenance cards/note; device edits/token; settings rule |
-| `08_Lab_Testing_and_Evaluation_Metrics.csv` | 9 | TC73–TC81 | Label queue; metrics; dispensing precision; trials; export (page removed) |
-| `09_Data_Export.csv` | 7 | TC82–TC88 | Dataset filters (written for 7; code exports 6), chunking, BOM/CRLF/guard, audit |
-| `10_Device_Ingest_and_Data_Integrity.csv` | 10 | TC89–TC98 | Token, idempotency, 101 events/413/422, per-event rejection, clamping, backfill, offline |
+Result values read from the `Result` column of each CSV on 08 Dec 2026:
+
+| Module file | Cases | TC IDs | Pass | Pending | Sub-features |
+|---|---|---|---|---|---|
+| `01_Authentication_and_Access_Control.csv` | 19 | TC1–TC19 | 8 | 11 | Login, session, access control/RLS, recovery, account menu |
+| `02_Dashboard_Overview.csv` | 15 | TC20–TC34 | 10 | 5 | Status, levels, KPIs, activity/lists, offline |
+| `03_Transactions.csv` | 7 | TC35–TC41 | 0 | 7 | Pagination/columns/filters, drawer timeline, CSV, Incomplete/clock skew |
+| `04_Alerts_and_Notifications.csv` | 8 | TC42–TC49 | 1 | 7 | Log/SMS N/A, acknowledge/audit, late SMS, duplicate alerts |
+| `05_Analytics.csv` | 7 | TC50–TC56 | 0 | 7 | Trend/reasons/temperature/peak/water; latency; confidence |
+| `06_System_Health.csv` | 8 | TC57–TC64 | 0 | 8 | Uptime/outages; latency/timeline/signal; errors/SMS |
+| `07_Maintenance_and_Devices.csv` | 8 | TC65–TC72 | 0 | 8 | Maintenance cards/note; device edits/token; settings rule |
+| `08_Lab_Testing_and_Evaluation_Metrics.csv` | 9 | TC73–TC81 | 0 | 9 | Label queue; metrics; dispensing precision; trials; export (page removed) |
+| `09_Data_Export.csv` | 7 | TC82–TC88 | 0 | 7 | Dataset filters (written for 7; code exports 6), chunking, BOM/CRLF/guard, audit |
+| `10_Device_Ingest_and_Data_Integrity.csv` | 10 | TC89–TC98 | 0 | 10 | Token, idempotency, 101 events/413/422, per-event rejection, clamping, backfill, offline |
+| **Total** | **98** | TC1–TC98 | **19** | **79** | No `Fail` entries |
+
+Cases actually marked `Pass`: `TC1, TC2, TC5, TC6, TC7, TC8, TC18, TC19` (Authentication) and `TC20, TC23, TC24, TC26, TC28, TC29, TC30, TC31, TC32, TC33` (Overview), plus `TC46` (Alerts). All other cases are `Pending`. `TC4`, the RLS/non-admin case, is correctly still `Pending` because Supabase is not connected; `TC46` (acknowledgment) is the only passing Alerts case.
 
 Automated files and exact test names:
 
@@ -981,7 +986,11 @@ Automated files and exact test names:
 
 ### 7.3 Test Results
 
-Executed 07 Dec 2026: `npm test` → **9 files / 45 tests passed** (8.89 s); `npm run typecheck` → clean; `npm run build` → success, 2,547 modules, 997.03 kB JS / 281.16 kB gzip, 33.64 kB CSS / 7.74 kB gzip, 14.15 s, one chunk-size warning. Manual CSV results remain mostly `Pending`; hosted RLS/ingest results are **not available** (no credentials). MariaDB SQL in §6 has **not been executed** — no MariaDB instance exists in this workspace.
+Automated suite re-run 08 Dec 2026: `npm test` → **9 files / 45 tests passed** (8.46 s; same result on 07 Dec at 8.89 s). Also verified 07 Dec: `npm run typecheck` → clean; `npm run build` → success, 2,547 modules, 997.03 kB JS / 281.16 kB gzip, 33.64 kB CSS / 7.74 kB gzip, 14.15 s, one chunk-size warning.
+
+Manual cases audited directly from all 11 CSV files on **08 Dec 2026**: **19 `Pass`, 79 `Pending`, 0 `Fail`** across 98 cases (pass IDs listed in §7.2). The passing cases cover mock login/session basics, Overview status/levels/KPIs/chart/lists, and one alert-acknowledgment case (`TC46`, verified from the Overview card in mock mode). Everything requiring Supabase RLS, deployed ingest, the removed Devices/Lab Testing pages, the Transactions/Analytics/System Health/Export pages, the full Alerts log, or real machine data remains `Pending`.
+
+Hosted RLS/ingest results are **not available** (no credentials). MariaDB SQL in §6 has **not been executed** — no MariaDB instance exists in this workspace.
 
 ---
 
